@@ -26,7 +26,7 @@ function keepScreenOn() {
 }
 
 // 朋友口吻的自然转发文案（不写诱导分享）
-sdk.enableShareMenu('这关折光合成我卡了好久，你来推一推？');
+sdk.enableShareMenu('这盘 5×5 冰封环面合成我推了好久，你来试试几步过？');
 
 if (env.isWx && env.wx.onShow) {
   env.wx.onShow(function () {

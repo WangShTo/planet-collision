@@ -9,7 +9,8 @@ var env = require('../core/env');
 var AUDIO_KEYS = [
   'select', 'tap', 'tab', 'move', 'hit', 'undo',
   'merge', 'bounce', 'flip', 'boost', 'portal',
-  'shockwave', 'shatter', 'superchain', 'win', 'fail', 'ambient'
+  'shockwave', 'shatter', 'thaw', 'decay', 'sticky',
+  'superchain', 'win', 'fail', 'ambient'
 ];
 
 var MERGE_RATIOS  = [1.000, 1.1225, 1.2599, 1.4983, 1.6818, 2.000, 2.2449, 2.5198];
@@ -338,6 +339,12 @@ function createAudioBus() {
       playBuffer(a, 'shockwave', { vol: 0.86, rate: 1.0, delay: d, pan: p, wet: 0.22 });
     } else if (name === 'shatter') {
       playBuffer(a, 'shatter', { vol: 0.74, rate: humanize(0.03), delay: d, pan: p, wet: 0.20 });
+    } else if (name === 'thaw') {
+      playBuffer(a, 'thaw', { vol: 0.78, rate: humanize(0.025), delay: d, pan: p, wet: 0.24 });
+    } else if (name === 'decay') {
+      playBuffer(a, 'decay', { vol: 0.74, rate: 1.0, delay: d, pan: p, wet: 0.22 });
+    } else if (name === 'sticky') {
+      playBuffer(a, 'sticky', { vol: 0.76, rate: humanize(0.03), delay: d, pan: p, wet: 0.10 });
     } else if (name === 'superchain') {
       playBuffer(a, 'superchain', { vol: 0.72, rate: 1.0, delay: d, pan: 0, wet: 0.28 });
     } else if (name === 'win') {

@@ -6,7 +6,7 @@ Source Packs:
 - Kenney Interface Sounds (https://kenney.nl/assets/interface-sounds)
 - Kenney Impact Sounds (https://kenney.nl/assets/impact-sounds)
 
-Mastered Files (44.1kHz MP3, WeChat MiniGame iOS/Android compatible, total ~185 KB):
+Mastered Files (44.1kHz MP3, WeChat MiniGame iOS/Android compatible, total ~203 KB):
 - select.mp3      <- glass_002
 - tap.mp3         <- drop_002
 - tab.mp3         <- glass_003 (pitched)
@@ -20,6 +20,9 @@ Mastered Files (44.1kHz MP3, WeChat MiniGame iOS/Android compatible, total ~185 
 - portal.mp3      <- reversed glass_004 swell + impactBell_heavy_002 + glass_004
 - shockwave.mp3   <- impactSoft_heavy_001 + low impactBell_heavy_000
 - shatter.mp3     <- impactGlass_heavy_002 + impactGlass_medium_001
+- thaw.mp3        <- impactGlass_light_002 + glass_005 + impactGlass_light_004 (ice-crystal thaw)
+- decay.mp3       <- glass_004 + impactBell_heavy_001 (two-step descending crystal decay)
+- sticky.mp3      <- impactSoft_medium_001 + drop_001 (soft muted sticky catch)
 - superchain.mp3  <- glass_004 (3-note ascending crystal cascade)
 - win.mp3         <- impactBell_heavy_001 + glass_004 (4-note serene D-E-A-D' bell cadence)
 - fail.mp3        <- impactBell_heavy_001 (2-note gentle downward bell)

@@ -11,7 +11,8 @@ const OUT_JS = path.join(__dirname, '..', 'prototype', 'audio-bank.js');
 const KEYS = [
   'select', 'tap', 'tab', 'move', 'hit', 'undo',
   'merge', 'bounce', 'flip', 'boost', 'portal',
-  'shockwave', 'shatter', 'superchain', 'win', 'fail', 'ambient'
+  'shockwave', 'shatter', 'thaw', 'decay', 'sticky',
+  'superchain', 'win', 'fail', 'ambient'
 ];
 
 const bank = {};

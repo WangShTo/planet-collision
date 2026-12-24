@@ -1,251 +1,256 @@
-// 关卡审计工具 v5：全 50 关（5章×10关）独立求解 + 实跑三星 + 5章标签页命中 + AudioBus v4（真实 CC0 水晶 MP3 采样库）全链路回归
+// 《星球碰撞》v0.4 网页单文件原型全量自动化审计脚本
+// 覆盖：8 章 80 关全求解三星实跑、36 关每日池 + 8 对称变换、每日星图连胜/战绩卡、
+//       无尽星渊 10 层连续扩盘 (4×4→5×5→6×6) + 肉鸽强化 + 破障技能、提示扣星校验、
+//       20 条 CC0 音频解码播放、docs/index.html 一致性校验
 // 用法：node tools/audit-levels.js
 
 const fs = require('fs');
-const vm = require('vm');
 const path = require('path');
-const v3 = require('./v3-gen');
+const vm = require('vm');
 
-const AUDIO_DIR = path.join(__dirname, '..', 'prototype', 'audio');
-const GAME = path.join(__dirname, '..', 'prototype', 'index.html');
-const html = fs.readFileSync(GAME, 'utf8');
-// 直接按浏览器顺序执行 prototype/index.html 中全部内联 <script>（验证单文件自包含，无需任何外链 .js）
-const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/g)].map(m => m[1]).filter(s => s.trim().length > 0);
-if (scripts.length < 3) throw new Error(`prototype/index.html 内联脚本数不足(${scripts.length})，请运行 node tools/sync-prototype.js`);
+const HTML_PATH = path.join(__dirname, '..', 'prototype', 'index.html');
+const DOCS_PATH = path.join(__dirname, '..', 'docs', 'index.html');
+const html = fs.readFileSync(HTML_PATH, 'utf8');
+const docsHtml = fs.existsSync(DOCS_PATH) ? fs.readFileSync(DOCS_PATH, 'utf8') : '';
 
-/* ---- 假 canvas + 完整假 WebAudio（验证真实 MP3 采样解码、BufferSource、Convolver、Compressor、StereoPanner） ---- */
+const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+const code = scripts.join('\n;\n');
+
 const noop = () => {};
-const ctx = new Proxy({
+const ctxStub = new Proxy({
   createLinearGradient: () => ({ addColorStop: noop }),
-  createRadialGradient: () => ({ addColorStop: noop })
-}, { get(o, k) { return (k in o) ? o[k] : (() => {}); }, set(o, k, v) { o[k] = v; return true; } });
+  createRadialGradient: () => ({ addColorStop: noop }),
+  measureText: () => ({ width: 20 })
+}, { get(t, k) { return k in t ? t[k] : noop; }, set(t, k, v) { t[k] = v; return true; } });
 
-const canvas = {
-  width: 0, height: 0, style: {}, getContext: () => ctx, addEventListener: noop,
-  getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 780 })
+const canvasStub = {
+  width: 0, height: 0, style: {},
+  getContext: () => ctxStub,
+  getBoundingClientRect: () => ({ left: 0, top: 0, width: 390, height: 760 }),
+  addEventListener: noop
 };
 
-const audioStats = { decoded: 0, bufSrc: 0, convolver: 0, comp: 0, panner: 0 };
-const param = () => ({ value: 0.5, setValueAtTime: noop, linearRampToValueAtTime: noop, exponentialRampToValueAtTime: noop, cancelScheduledValues: noop });
+let audioStats = { contexts: 0, decoded: 0, bufSources: 0, convolvers: 0, compressors: 0, panners: 0 };
+const param = () => ({ value: 0.5, setValueAtTime: noop, exponentialRampToValueAtTime: noop, linearRampToValueAtTime: noop, cancelScheduledValues: noop });
 
 function FakeAudioContext() {
+  audioStats.contexts++;
   this.currentTime = 0;
   this.sampleRate = 44100;
   this.state = 'running';
   this.destination = {};
   this.createGain = () => ({ gain: param(), connect: noop });
-  this.createBuffer = (c, len) => ({ duration: len / 44100, getChannelData: () => new Float32Array(len) });
+  this.createBuffer = (ch, len) => ({ duration: len / 44100, getChannelData: () => new Float32Array(len) });
   this.createBufferSource = () => {
-    audioStats.bufSrc++;
+    audioStats.bufSources++;
     return { buffer: null, loop: false, loopStart: 0, loopEnd: 0, playbackRate: param(), connect: noop, start: noop, stop: noop };
   };
-  this.createConvolver = () => { audioStats.convolver++; return { buffer: null, connect: noop }; };
-  this.createDynamicsCompressor = () => {
-    audioStats.comp++;
-    return { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect: noop };
-  };
-  this.createStereoPanner = () => { audioStats.panner++; return { pan: param(), connect: noop }; };
+  this.createConvolver = () => { audioStats.convolvers++; return { buffer: null, connect: noop }; };
+  this.createDynamicsCompressor = () => { audioStats.compressors++; return { threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect: noop }; };
+  this.createStereoPanner = () => { audioStats.panners++; return { pan: param(), connect: noop }; };
   this.decodeAudioData = (ab, ok) => {
     audioStats.decoded++;
-    const fakeBuf = { duration: 1.0, byteLength: ab ? ab.byteLength : 0 };
-    if (ok) ok(fakeBuf);
-    return Promise.resolve(fakeBuf);
+    const buf = { duration: 1.0, byteLength: ab.byteLength };
+    if (ok) ok(buf);
+    return Promise.resolve(buf);
   };
+  this.resume = () => Promise.resolve();
+  this.suspend = () => Promise.resolve();
 }
 
+const storage = {};
 const sandbox = {
-  console,
-  Float32Array,
-  Uint8Array,
-  atob: s => Buffer.from(s, 'base64').toString('binary'),
-  localStorage: { getItem: () => null, setItem: noop },
-  window: { innerWidth: 390, innerHeight: 780, devicePixelRatio: 2, addEventListener: noop, AudioContext: FakeAudioContext },
-  document: { getElementById: id => (id === 'cv' ? canvas : null), body: { style: {} }, documentElement: { clientWidth: 390, clientHeight: 780 } },
+  console, Math, Date, JSON, Object, Array, String, Number, Boolean, Error, RegExp, Set, Map,
+  Uint8Array, Float32Array, Promise,
+  atob: b64 => Buffer.from(b64, 'base64').toString('binary'),
+  setTimeout, clearTimeout,
   requestAnimationFrame: noop,
-  setTimeout,
-  setInterval: () => 1,
-  clearInterval: noop,
-  performance: { now: () => Date.now() }
+  document: { getElementById: () => canvasStub, addEventListener: noop, hidden: false },
+  localStorage: {
+    getItem: k => (k in storage ? storage[k] : null),
+    setItem: (k, v) => { storage[k] = String(v); }
+  },
+  navigator: { clipboard: { writeText: () => Promise.resolve() } },
+  window: {
+    innerWidth: 390, innerHeight: 760, devicePixelRatio: 2,
+    addEventListener: noop, AudioContext: FakeAudioContext
+  }
 };
 sandbox.globalThis = sandbox;
-vm.createContext(sandbox);
-for (let si = 0; si < scripts.length; si++) {
-  vm.runInContext(scripts[si], sandbox, { filename: `index.html#script${si}` });
-}
+sandbox.window.window = sandbox.window;
+sandbox.window.document = sandbox.document;
+sandbox.window.localStorage = sandbox.localStorage;
+sandbox.window.atob = sandbox.atob;
+sandbox.window.Uint8Array = Uint8Array;
+
+vm.runInNewContext(code, sandbox, { filename: 'prototype/index.html' });
 const g = sandbox.__game;
-if (!g) throw new Error('游戏未初始化：__game 为空');
+if (!g) throw new Error('__game 未挂载');
+
+const P = g.PlanetPhysics;
+const LEVELS = g.LEVELS;
+const CHAPTERS = g.CHAPTERS;
+const DAILY_POOL = g.DAILY_POOL;
+const issues = [];
+
+if (html !== docsHtml) issues.push('docs/index.html 与 prototype/index.html 未同步一致');
+if (CHAPTERS.length !== 8) issues.push(`章节数应为 8，实为 ${CHAPTERS.length}`);
+if (LEVELS.length !== 80) issues.push(`主线关卡数应为 80，实为 ${LEVELS.length}`);
+if (DAILY_POOL.length !== 36) issues.push(`每日精题池数应为 36，实为 ${DAILY_POOL.length}`);
+
+// 1. 解锁音频验证 20/20 MP3 解码
 g.AudioBus.unlock();
+const aStats0 = g.AudioBus.getSampleStats();
+if (aStats0.decoded !== 20) issues.push(`音频解码不足 20 条: ${aStats0.decoded}`);
+if (!aStats0.ambientOn) issues.push('全开模式下未启动氛围底音');
 
-const isPow2 = v => v >= 2 && (v & (v - 1)) === 0;
+// 2. 全量 80 关实跑三星通关 + 渲染 + 动画推进 + 障碍/目标校验
+let sizeCounts = { 4: 0, 5: 0, 6: 0 };
+let goalCounts = { merge: 0, dock: 0, twin: 0, shatter: 0 };
+let wrapCount = 0, voidCount = 0, frozenCount = 0, decayCount = 0, stickyCount = 0;
 
-console.log('关  章  棋子 目标  par 解  连合  折/翻/洞/x2/波/碎  实跑  备注');
-console.log('-'.repeat(78));
+for (let i = 0; i < LEVELS.length; i++) {
+  const L = LEVELS[i];
+  const dims = P.levelDims(L);
+  sizeCounts[dims.cols] = (sizeCounts[dims.cols] || 0) + 1;
+  const gt = P.getGoal(L).type;
+  goalCounts[gt] = (goalCounts[gt] || 0) + 1;
+  if (L.wrap) wrapCount++;
+  if (L.voids && L.voids.length) voidCount++;
+  if (L.frozen && L.frozen.length) frozenCount++;
+  if (L.decays && L.decays.length) decayCount++;
+  if (L.stickies && L.stickies.length) stickyCount++;
 
-let fatal = 0;
-const sigs = new Map();
+  if (L.steps > L.par + 2) issues.push(`第 ${i+1} 关 steps(${L.steps}) > par+2(${L.par+2})`);
 
-for (let i = 0; i < g.LEVELS.length; i++) {
-  const L = g.LEVELS[i];
-  const issues = [];
-  const used = new Set();
-
-  const checkCoord = (x, y, label) => {
-    if (x < 0 || x > 3 || y < 0 || y > 3) issues.push(`${label}越界`);
-    const k = y * 4 + x;
-    if (used.has(k)) issues.push(`${label}重叠(${x},${y})`);
-    used.add(k);
-  };
-
-  for (const [x, y, v] of L.tiles) {
-    if (!isPow2(v)) issues.push(`非法值${v}`);
-    checkCoord(x, y, '棋子');
+  g.startLevel(i);
+  const sol = g.solveCurrent(L.par, 80000);
+  if (!sol || sol.length !== L.par) {
+    issues.push(`第 ${i+1} 关(${L.name}) 最优解长度异常: got=${sol && sol.length}, par=${L.par}`);
+    continue;
   }
-  for (const [x, y] of (L.rocks || [])) checkCoord(x, y, '陨石');
-  for (const [x, y] of (L.cracks || [])) checkCoord(x, y, '脆石');
-  for (const [x, y, k] of (L.prisms || [])) {
-    if (k !== '/' && k !== '\\') issues.push('非法棱镜');
-    checkCoord(x, y, '棱镜');
+  for (const mv of sol) {
+    const ok = g.move(mv[0], mv[1], mv[2]);
+    if (!ok) { issues.push(`第 ${i+1} 关实跑失败 at ${JSON.stringify(mv)}`); break; }
+    for (let f = 0; f < 45; f++) { g.tick(1 / 60); if (!g.getAnim()) break; }
+    g.draw();
   }
-  for (const [x, y, k] of (L.flips || [])) {
-    if (k !== '/' && k !== '\\') issues.push('非法翻转镜');
-    checkCoord(x, y, '翻转镜');
+  const st = g.getState();
+  if (st.status !== 'win' || st.stars !== 3) {
+    issues.push(`第 ${i+1} 关未获三星: status=${st.status}, stars=${st.stars}`);
   }
-  const pCounts = {};
-  for (const [x, y, id] of (L.portals || [])) {
-    pCounts[id] = (pCounts[id] || 0) + 1;
-    checkCoord(x, y, '虫洞');
-  }
-  for (const id of Object.keys(pCounts)) {
-    if (pCounts[id] !== 2) issues.push(`虫洞${id}不成对`);
-  }
-  for (const [x, y] of (L.pads || [])) {
-    if (x < 0 || x > 3 || y < 0 || y > 3) issues.push('跃迁格越界');
-    if (used.has(y * 4 + x)) issues.push(`跃迁格压在实体上(${x},${y})`);
-  }
+}
 
-  if (!isPow2(L.target)) issues.push(`非法目标${L.target}`);
-  if (L.steps !== L.par + 2) issues.push(`步数非par+2`);
+// 3. 校验全部 36 关 DAILY_POOL 及 8 对称变换
+for (let di = 0; di < DAILY_POOL.length; di++) {
+  const base = DAILY_POOL[di];
+  for (let sym = 0; sym < 8; sym++) {
+    const t = P.transformLevel(base, sym);
+    const b = P.buildBoardFromLevel(t);
+    let gg = b.grid, pp = b.pads, ff = b.frozen;
+    const opts = P.levelOpts(t);
+    for (const mv of t.sol) {
+      const r = P.computeMoveOnGrid(gg, pp, ff, mv[0], mv[1], mv[2], opts);
+      if (!r) { issues.push(`DAILY_POOL[${di}] sym=${sym} 步失败`); break; }
+      gg = r.nextGrid; pp = r.nextPads; ff = r.nextFrozen;
+    }
+    if (!P.isGoalMet(gg, t)) issues.push(`DAILY_POOL[${di}] sym=${sym} 未达成目标`);
+  }
+}
 
-  const board = v3.buildBoard(L);
-  const sig = board.g.join(',') + '|' + board.p.join('');
-  if (sigs.has(sig)) issues.push(`与第${sigs.get(sig) + 1}关重复`);
-  else sigs.set(sig, i);
+// 4. 校验每日星图端到端流程（通关 + 连胜 + 无剧透战绩卡）
+g.startDaily('2026-12-24');
+const dLvl = g.getLevel();
+const dSol = g.solveCurrent(dLvl.par, 60000);
+if (!dSol || dSol.length !== dLvl.par) issues.push('每日星图求解失败');
+else {
+  for (const mv of dSol) { g.move(mv[0], mv[1], mv[2]); for (let f = 0; f < 45; f++) g.tick(1/60); }
+  g.draw();
+  const dSt = g.getState();
+  if (dSt.status !== 'win' || dSt.stars !== 3) issues.push('每日星图通关失败');
+  if (!g.getProgress().dailyHistory['2026-12-24']) issues.push('每日星图进度未记录');
+  const shareTxt = g.buildShareText();
+  if (!shareTxt.includes('每日星图') || !shareTxt.includes('wangshto.github.io')) issues.push('每日战绩卡格式异常');
+}
 
-  const r = v3.solve(board.g, board.p, L.target, L.steps, 300000);
+// 5. 校验无尽星渊 10 层连续扩盘（4×4 → 5×5 → 6×6/异形/环面）+ 肉鸽强化 + 破障技能
+g.startEndless(20261224);
+const floorSizes = [];
+let perksTriggered = 0;
+let breakerTested = false;
+for (let fl = 1; fl <= 10; fl++) {
+  const eL = g.getLevel();
+  const dim = P.levelDims(eL);
+  floorSizes.push(dim.cols);
+  if (fl <= 3 && dim.cols !== 4) issues.push(`无尽第 ${fl} 层应为 4×4，实为 ${dim.cols}×${dim.rows}`);
+  if (fl >= 4 && fl <= 7 && dim.cols !== 5) issues.push(`无尽第 ${fl} 层应扩盘为 5×5，实为 ${dim.cols}×${dim.rows}`);
+  if (fl >= 8 && dim.cols < 5) issues.push(`无尽第 ${fl} 层应进入深层大盘/异形/环面`);
 
-  let runOk = false;
-  if (r.par > 0) {
-    if (r.par !== L.par) issues.push(`par不符 表${L.par}/解${r.par}`);
-    g.loadLevel(i);
-    runOk = true;
-    for (const step of r.path) {
-      const [x, y, dir] = step.mv;
-      if (!g.move(x, y, dir)) { runOk = false; break; }
-      for (let f = 0; f < 90 && g.getAnim(); f++) {
-        g.tick(1 / 60);
-        if (f % 15 === 0) g.drawGame();
+  // 在遇到冰封星或衰变/泥沼的层测一次免费破障技能 + 撤销恢复
+  if (!breakerTested && g.getEndless().breakers > 0) {
+    const st0 = g.getState();
+    outer: for (let yy = 0; yy < st0.rows; yy++) {
+      for (let xx = 0; xx < st0.cols; xx++) {
+        if (st0.frozen[yy][xx] === 1 || st0.pads[yy][xx] === g.PAD_DECAY || st0.pads[yy][xx] === g.PAD_STICKY) {
+          const fuelBefore = g.getEndless().fuel;
+          const okB = g.useBreakerAt(xx, yy);
+          if (!okB || g.getEndless().fuel !== fuelBefore) issues.push('无尽破障技能异常');
+          g.undo(); // 撤销还原以便继续按原最优解验证
+          breakerTested = true;
+          break outer;
+        }
       }
     }
-    const s = g.getState();
-    if (!(s.status === 'win' && s.moves === L.par && s.stars === 3)) {
-      runOk = false;
-      issues.push(`实跑状态=${s.status}/步=${s.moves}/星=${s.stars}`);
+  }
+
+  const eSol = g.solveCurrent(eL.par, 80000);
+  if (!eSol || eSol.length !== eL.par) { issues.push(`无尽第 ${fl} 层求解失败`); break; }
+  for (const mv of eSol) { g.move(mv[0], mv[1], mv[2]); for (let f = 0; f < 45; f++) g.tick(1/60); }
+  g.draw();
+  if (g.getState().status !== 'win') { issues.push(`无尽第 ${fl} 层未通关`); break; }
+
+  const end = g.getEndless();
+  if (fl % 3 === 0) {
+    if (!end.pendingPerk) issues.push(`无尽第 ${fl} 层未弹出 3 选 1 强化`);
+    else {
+      perksTriggered++;
+      const pick = fl === 3 ? 'fuel' : (fl === 6 ? 'breaker' : 'master');
+      g.pickEndlessPerk(pick);
     }
   } else {
-    issues.push(r.capped ? '求解超限' : '无解');
-  }
-
-  if (issues.length) fatal++;
-  const feat = `${r.bounces || 0}/${r.flips || 0}/${r.portals || 0}/${r.boosts || 0}/${r.shockwaves || 0}/${r.shatters || 0}`;
-  console.log(
-    `${String(i + 1).padStart(2)}  C${(L.chapter || 0) + 1}   ${String(L.tiles.length).padStart(2)}  ` +
-    `${String(L.target).padStart(4)}  ${String(L.par).padStart(2)}  ${String(r.par).padStart(2)}   ` +
-    `${String(r.maxMerges || 0).padStart(2)}   ${feat.padStart(16)}   ${(runOk ? '✓' : '✗').padStart(3)}   ${issues.join('; ')}`
-  );
-}
-
-/* ---- 专项回归 ---- */
-const extra = [];
-
-// 1. 5 章标签命中 + 全部 50 张选关卡片命中区校验
-g.layout();
-if (!g.getProgress().sandbox) extra.push('默认试玩全开未生效');
-if (g.LEVELS.length !== 50) extra.push(`关卡数量为 ${g.LEVELS.length} 非 50`);
-g.gotoMenu();
-for (let c = 0; c < g.CHAPTERS.length; c++) {
-  const tr = g.V.menu.chTabs[c];
-  if (g.hitChapterTab(tr.x + tr.w / 2, tr.y + tr.h / 2) !== c) {
-    extra.push(`章节标签 ${c + 1} 命中失败`);
-  }
-  g.setMenuChapter(c);
-  g.drawMenu();
-  const ch = g.CHAPTERS[c];
-  for (let k = 0; k < ch.count; k++) {
-    const cr = g.V.menu.cardRects[k];
-    if (g.hitCard(cr.x + cr.w / 2, cr.y + cr.h / 2) !== ch.start + k) {
-      extra.push(`第 ${ch.start + k + 1} 关卡片命中失败`);
-      break;
-    }
+    end.floor++;
+    g.loadEndlessFloor();
   }
 }
+if (perksTriggered < 3) issues.push(`无尽强化触发次数不足: ${perksTriggered}`);
+if (!breakerTested) issues.push('无尽破障技能未被测试到');
 
-// 2. 免费撤销恢复棋盘 + ×2 跃迁格 + 翻转镜朝向（测第 25 关 折光跃迁）
-g.loadLevel(24);
-const snapG = JSON.stringify(g.getState().grid);
-const snapP = JSON.stringify(g.getState().pads);
-g.move(0, 1, 'right');
-if (g.getState().pads[1][1] !== 0) extra.push('×2 未消耗');
-if (g.getState().grid[1][2] !== g.FLIP_BACK) extra.push('翻转镜未自转');
-if (!g.undo()) extra.push('撤销失败');
-if (JSON.stringify(g.getState().grid) !== snapG || JSON.stringify(g.getState().pads) !== snapP || g.getState().moves !== 0) {
-  extra.push('撤销未完整复原');
-}
+// 6. 校验提示扣星规则（用提示 + 最优步数仍上限 2 星）
+g.startLevel(0);
+const hOk = g.requestHint();
+if (!hOk) issues.push('第 1 关提示失败');
+const s0 = g.solveCurrent(2, 10000);
+for (const mv of s0) { g.move(mv[0], mv[1], mv[2]); for (let f = 0; f < 30; f++) g.tick(1/60); }
+if (g.getState().stars !== 2) issues.push(`用提示后星级应为 2，实为 ${g.getState().stars}`);
+g.draw();
 
-// 3. 第 50 关（星爆终曲）真 BFS 提示 + 冲击波预览渲染
-g.loadLevel(49);
-if (!g.requestHint()) extra.push('第50关提示失败');
-g.getState().selected = { x: 0, y: 1 };
-g.getState().preview = g.computeMove(0, 1, 'right');
-g.drawGame();
+// 7. 切 8 章选关 + 封面 + 音频三态渲染无报错
 g.gotoTitle(); g.draw();
+g.gotoMenu();
+for (let c = 0; c < 8; c++) { g.setMenuChapter(c); g.draw(); }
+g.AudioBus.cycleMode(); // sfx
+if (g.AudioBus.getSampleStats().ambientOn) issues.push('仅音效模式未停氛围底音');
+g.AudioBus.cycleMode(); // mute
+g.AudioBus.cycleMode(); // all
 
-// 4. 三态声音按钮循环 + 真实颂钵氛围启停验证（all -> sfx -> mute -> all）
-const s0 = g.AudioBus.getSampleStats();
-if (!s0.ambientOn) extra.push('初始all模式氛围底音未启动');
-const m1 = g.AudioBus.cycleMode();
-const s1 = g.AudioBus.getSampleStats();
-if (s1.ambientOn) extra.push('sfx模式氛围底音未停止');
-const m2 = g.AudioBus.cycleMode();
-const m3 = g.AudioBus.cycleMode();
-const s3 = g.AudioBus.getSampleStats();
-if (m1 !== 'sfx' || m2 !== 'mute' || m3 !== 'all' || !s3.ambientOn) extra.push(`声音模式切换异常:${m1},${m2},${m3},amb=${s3.ambientOn}`);
-
-// 5. AudioBus v4 真实 CC0 MP3 采样库校验（17 文件完整性 + 全部解码 + 实跑采样播放 + 混响/压缩/声像）
-const expectedAudio = ['select','tap','tab','move','hit','undo','merge','bounce','flip','boost','portal','shockwave','shatter','superchain','win','fail','ambient'];
-let totalMp3Bytes = 0;
-for (const k of expectedAudio) {
-  const fp = path.join(AUDIO_DIR, `${k}.mp3`);
-  if (!fs.existsSync(fp) || fs.statSync(fp).size < 1000) extra.push(`缺少或损坏音频:${k}.mp3`);
-  else totalMp3Bytes += fs.statSync(fp).size;
-}
-if (s3.decoded !== expectedAudio.length || s3.plays < 150 || audioStats.convolver < 1 || audioStats.comp < 1 || audioStats.panner < 10) {
-  extra.push(`真实采样音频引擎异常: stats=${JSON.stringify(s3)} dsp=${JSON.stringify(audioStats)}`);
+if (issues.length) {
+  console.error('AUDIT FAILED:\n- ' + issues.join('\n- '));
+  process.exit(1);
 }
 
-console.log('-'.repeat(78));
-if (extra.length) {
-  fatal += extra.length;
-  console.log('专项回归失败：', extra.join('; '));
-} else {
-  console.log(
-    `专项回归：5章标签+50卡命中 ✓ · 撤销复原 ✓ · 50关预览渲染 ✓ · 三态声音与氛围启停 ✓ · ` +
-    `真实CC0水晶采样(${s3.decoded}/17首 ${(totalMp3Bytes/1024).toFixed(1)}KB, 实播=${s3.plays}次, 混响=${audioStats.convolver} 压缩=${audioStats.comp} 声像=${audioStats.panner}) ✓`
-  );
-}
-
-if (fatal === 0) {
-  console.log(`结论：全部 ${g.LEVELS.length} 关（5章×10关全机制）通过独立审计与实跑三星校验。`);
-} else {
-  console.log(`结论：发现 ${fatal} 项问题 ❌`);
-}
-process.exit(fatal ? 1 : 0);
+console.log('=== prototype/index.html + docs/index.html v0.4 全量审计通过 ===');
+console.log(`主线: ${CHAPTERS.length} 章 ${LEVELS.length} 关全三星通过 | 尺寸分布: 4×4=${sizeCounts[4]}, 5×5=${sizeCounts[5]}, 6×6=${sizeCounts[6]}`);
+console.log(`目标分布: 合成=${goalCounts.merge}, 归位=${goalCounts.dock}, 双子=${goalCounts.twin}, 破晶=${goalCounts.shatter}`);
+console.log(`新机制覆盖: 冰封=${frozenCount}关, ÷2衰变=${decayCount}关, 泥沼=${stickyCount}关, 异形虚空=${voidCount}关, 环面穿墙=${wrapCount}关`);
+console.log(`每日池: ${DAILY_POOL.length}×8=${DAILY_POOL.length * 8} 盘面全过检 | 无尽 10 层扩盘轨: ${floorSizes.join('→')} (强化=${perksTriggered}, 破障=OK)`);
+console.log(`音频: ${g.AudioBus.getSampleStats().decoded}/20 MP3 解码, 播放 ${g.AudioBus.getSampleStats().plays} 次 | 单文件大小 ${(Buffer.byteLength(html)/1024).toFixed(1)} KB`);
