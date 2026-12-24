@@ -234,7 +234,38 @@ for (const mv of s0) { g.move(mv[0], mv[1], mv[2]); for (let f = 0; f < 30; f++)
 if (g.getState().stars !== 2) issues.push(`用提示后星级应为 2，实为 ${g.getState().stars}`);
 g.draw();
 
-// 7. 切 8 章选关 + 封面 + 音频三态渲染无报错
+// 7. 安卓多分辨率 / XWeb 物理像素视口 / GPU setTransform 重置自愈回归校验
+let lastTransform = null;
+const origSetTransform = ctxStub.setTransform;
+ctxStub.setTransform = (a, b, c, d, e, f) => { lastTransform = [a, b, c, d, e, f]; };
+
+// 7a. 标准安卓 360×740 dpr=3（模拟 GPU 重置后每帧必须重新 setTransform(3,0,0,3,0,0)）
+sandbox.window.devicePixelRatio = 3;
+canvasStub.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 740 });
+g.draw();
+if (!lastTransform || Math.abs(lastTransform[0] - 3) > 0.02 || Math.abs(lastTransform[3] - 3) > 0.02) {
+  issues.push(`安卓 360×740@3x setTransform 异常: ${JSON.stringify(lastTransform)}`);
+}
+lastTransform = null;
+g.draw(); // 模拟 GPU 丢失后下一帧不触发 resize 也必须重设 setTransform
+if (!lastTransform || Math.abs(lastTransform[0] - 3) > 0.02) {
+  issues.push('每帧未重设 setTransform，存在安卓 XWeb 缩回左上角 1/3 风险');
+}
+
+// 7b. 安卓 XWeb 未按 device-width 缩放导致返回 1080×2200 物理像素 CSS 宽（dpr=1）
+sandbox.window.devicePixelRatio = 1;
+canvasStub.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1080, height: 2200 });
+g.draw();
+if (g.V.w !== 390 || !lastTransform || Math.abs(lastTransform[0] - 1080 / 390) > 0.05) {
+  issues.push(`安卓 1080×2200 物理视口归一化异常: V.w=${g.V.w}, tf=${JSON.stringify(lastTransform)}`);
+}
+
+// 恢复默认 390×760
+sandbox.window.devicePixelRatio = 2;
+canvasStub.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 760 });
+ctxStub.setTransform = origSetTransform;
+
+// 8. 切 8 章选关 + 封面 + 音频三态渲染无报错
 g.gotoTitle(); g.draw();
 g.gotoMenu();
 for (let c = 0; c < 8; c++) { g.setMenuChapter(c); g.draw(); }

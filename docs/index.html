@@ -2,17 +2,26 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
 <meta name="description" content="8章80关扩盘解谜：4×4到6×6异形环面、冰封/÷2衰变/泥沼、精准归位/双子/破晶、每日星图与无尽星渊，附20条真实水晶音效">
 <title>星球碰撞 · 扩盘星域与无尽星渊</title>
 <style>
   html, body {
-    margin: 0; padding: 0; height: 100%;
+    margin: 0; padding: 0; width: 100%; height: 100%;
     background: #07070f; overflow: hidden;
+    position: fixed; inset: 0;
+    display: flex; justify-content: center; align-items: center;
     touch-action: none; -webkit-user-select: none; user-select: none;
+    -webkit-text-size-adjust: 100%;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
-  canvas { display: block; margin: 0 auto; touch-action: none; }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    touch-action: none;
+  }
+  @media (min-aspect-ratio: 3/4) {
+    canvas { max-width: 520px; }
+  }
 </style>
 </head>
 <body>
@@ -2226,22 +2235,54 @@ function copyShareCard() {
   return txt;
 }
 
-/* ============ 布局 ============ */
+/* ============ 布局（全面兼容安卓微信 XWeb / 高分屏 / 物理像素视口 / 后台恢复） ============ */
+
+function readCssBox() {
+  var vv = (typeof window !== "undefined" && window.visualViewport) || null;
+  var rect = (canvas && canvas.getBoundingClientRect) ? canvas.getBoundingClientRect() : null;
+  var rw = (rect && rect.width > 10) ? rect.width
+    : ((vv && vv.width > 10) ? vv.width
+      : (window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 390));
+  var rh = (rect && rect.height > 10) ? rect.height
+    : ((vv && vv.height > 10) ? vv.height
+      : (window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 760));
+  return { w: Math.max(240, rw), h: Math.max(360, rh) };
+}
 
 function layout() {
   var dpr = Math.min(window.devicePixelRatio || 1, 3);
-  var rawW = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 390;
-  var rawH = window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 760;
-  var cw = Math.max(280, Math.min(rawW, 520));
-  var ch = Math.max(420, rawH);
+  var box = readCssBox();
+  var cssW = box.w, cssH = box.h;
 
-  canvas.width = Math.round(cw * dpr);
-  canvas.height = Math.round(ch * dpr);
-  canvas.style.width = cw + "px";
-  canvas.style.height = ch + "px";
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 若安卓 WebView 未按 device-width 缩放而返回物理像素宽（如竖屏 1080×2200），自动归一化逻辑坐标到 ~390 宽
+  var isPortrait = cssH >= cssW;
+  var cw, ch;
+  if (isPortrait && cssW > 540) {
+    cw = 390;
+    ch = Math.max(480, Math.round(cssH * (cw / cssW)));
+  } else {
+    cw = Math.max(280, Math.min(Math.round(cssW), 520));
+    ch = Math.max(420, Math.round(cssH));
+  }
+
+  var targetBufW = Math.max(cw, Math.round(cssW * dpr));
+  var targetBufH = Math.max(ch, Math.round(cssH * dpr));
+  // 限制超大分辨率背板防止低端安卓显存暴涨，同时保持精确纵横比
+  var maxSide = 2800;
+  if (targetBufW > maxSide || targetBufH > maxSide) {
+    var kMax = maxSide / Math.max(targetBufW, targetBufH);
+    targetBufW = Math.round(targetBufW * kMax);
+    targetBufH = Math.round(targetBufH * kMax);
+  }
+
+  if (canvas.width !== targetBufW) canvas.width = targetBufW;
+  if (canvas.height !== targetBufH) canvas.height = targetBufH;
+  if (ctx.setTransform) {
+    ctx.setTransform(canvas.width / cw, 0, 0, canvas.height / ch, 0, 0);
+  }
 
   V.w = cw; V.h = ch;
+  V._cssW = Math.round(cssW); V._cssH = Math.round(cssH); V._dpr = dpr;
 
   var headerH = 122, footerH = 96, pad = 18;
   var avail = Math.max(Math.min(cw - pad * 2, ch - headerH - footerH), 180);
@@ -3737,6 +3778,17 @@ function drawOverlay() {
 }
 
 function draw() {
+  // 安卓微信 XWeb 兜底：若视口延迟变化未触发 resize，或 GPU 重建导致 CTM 归零为 1×，每帧即时自愈满屏
+  var box = readCssBox();
+  var curDpr = Math.min(window.devicePixelRatio || 1, 3);
+  if (Math.abs(Math.round(box.w) - (V._cssW || 0)) > 2 ||
+      Math.abs(Math.round(box.h) - (V._cssH || 0)) > 2 ||
+      curDpr !== V._dpr) {
+    layout();
+  }
+  if (ctx && ctx.setTransform && V.w > 0 && V.h > 0 && canvas.width > 0 && canvas.height > 0) {
+    ctx.setTransform(canvas.width / V.w, 0, 0, canvas.height / V.h, 0, 0);
+  }
   if (scene === "title") drawTitle();
   else if (scene === "menu") drawMenu();
   else drawGame();
@@ -3748,7 +3800,12 @@ var drag = null;
 
 function pointerPos(e) {
   var rect = canvas.getBoundingClientRect();
-  return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  var rw = rect.width > 0 ? rect.width : V.w;
+  var rh = rect.height > 0 ? rect.height : V.h;
+  return {
+    x: (e.clientX - rect.left) * (V.w / rw),
+    y: (e.clientY - rect.top) * (V.h / rh)
+  };
 }
 
 function onDown(e) {
@@ -4127,12 +4184,18 @@ function init() {
     if (typeof document !== "undefined" && document.addEventListener) {
       document.addEventListener("visibilitychange", function () {
         if (document.hidden) AudioBus.onHide();
-        else AudioBus.onShow();
+        else { AudioBus.onShow(); layout(); }
       });
     }
     window.addEventListener("resize", layout);
     window.addEventListener("load", layout);
+    window.addEventListener("pageshow", layout);
     window.addEventListener("orientationchange", function () { setTimeout(layout, 120); });
+    if (window.visualViewport && window.visualViewport.addEventListener) {
+      window.visualViewport.addEventListener("resize", layout);
+    }
+    setTimeout(layout, 80);
+    setTimeout(layout, 350);
 
     requestAnimationFrame(loop);
   } catch (e) {

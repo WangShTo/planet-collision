@@ -2059,6 +2059,10 @@ Scene.prototype._drawOverlay = function () {
 };
 
 Scene.prototype.render = function () {
+  var c = this.screen && this.screen.canvas;
+  if (this.ctx && this.ctx.setTransform && c && c.width > 0 && c.height > 0 && this.V.w > 0 && this.V.h > 0) {
+    this.ctx.setTransform(c.width / this.V.w, 0, 0, c.height / this.V.h, 0, 0);
+  }
   if (this.scene === 'title') this._drawTitle();
   else if (this.scene === 'menu') this._drawMenu();
   else this._drawGame();
