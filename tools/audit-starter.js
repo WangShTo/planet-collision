@@ -127,6 +127,7 @@ function runDeviceTest(profile) {
 
   // 1. 全部按钮 & 8 章标签 & 卡片与微信胶囊/Home 条零重叠校验
   const checkBtns = [
+    ['profileBtn', sc.V.profileBtn],
     ['startBtn', sc.V.startBtn], ['dailyBtn', sc.V.dailyBtn], ['endlessBtn', sc.V.endlessBtn], ['selectBtn', sc.V.selectBtn],
     ['menuBack', sc.V.menuBack], ['continueBtn', sc.V.continueBtn], ['menuDailyBtn', sc.V.menuDailyBtn], ['menuEndlessBtn', sc.V.menuEndlessBtn],
     ['sandboxBtn', sc.V.sandboxBtn], ['backBtn', sc.V.backBtn],
@@ -186,11 +187,25 @@ function runDeviceTest(profile) {
       else { sc.endless.floor++; sc.loadEndlessFloor(); }
     }
 
-    // 测 8 章切换与前后台休眠
+    // 测 8 章切换、个人档案弹窗、无尽中途存档退出恢复与前后台休眠
     sc.gotoTitle(); sc.render();
+    sc.profileOpen = true; sc.render();
+    sc.profileOpen = false;
     sc.gotoMenu();
     for (let c = 0; c < 8; c++) { sc.menuChapter = c; sc.render(); }
+    // 验证退出重进（新 Scene 读取同一 wx storage）保留全部星数与无尽第 11 层进度
     listeners.hide.forEach(fn => fn());
+    const SceneCls = require(path.join(STARTER_DIR, 'src', 'game', 'scene.js'));
+    const screenMod = require(path.join(STARTER_DIR, 'src', 'core', 'screen.js'));
+    const inputMod = require(path.join(STARTER_DIR, 'src', 'core', 'input.js'));
+    const scReopen = new SceneCls(screenMod.createScreen(), inputMod.createInput(canvas));
+    if (Object.keys(scReopen.progress.stars).length !== 80) issues.push('starter 重进后 80 关星数丢失');
+    if (!scReopen.progress.endlessRun || scReopen.progress.endlessRun.floor !== 11) {
+      issues.push('starter 重进后无尽进度丢失');
+    } else {
+      scReopen.continueOrStartEndless();
+      if (scReopen.endless.floor !== 11) issues.push('starter 无尽续玩楼层不一致');
+    }
     listeners.show.forEach(fn => fn());
     if (stats.suspended < 1 || stats.resumed < 1) issues.push('onHide/onShow 未休眠/恢复音频');
   } else {

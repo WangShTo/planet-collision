@@ -58,14 +58,31 @@ function FakeAudioContext() {
   this.suspend = () => Promise.resolve();
 }
 
+const bootStub = { style: {}, parentNode: { removeChild: noop } };
+const errStub = { style: { display: 'none' }, textContent: '' };
 const storage = {};
+let cookieJar = '';
 const sandbox = {
   console, Math, Date, JSON, Object, Array, String, Number, Boolean, Error, RegExp, Set, Map,
   Uint8Array, Float32Array, Promise,
   atob: b64 => Buffer.from(b64, 'base64').toString('binary'),
+  btoa: bin => Buffer.from(bin, 'binary').toString('base64'),
   setTimeout, clearTimeout,
   requestAnimationFrame: noop,
-  document: { getElementById: () => canvasStub, addEventListener: noop, hidden: false },
+  document: {
+    readyState: 'complete',
+    documentElement: { clientWidth: 390, clientHeight: 760 },
+    get cookie() { return cookieJar; },
+    set cookie(v) {
+      const kv = String(v).split(';')[0];
+      const name = kv.split('=')[0];
+      const items = cookieJar ? cookieJar.split('; ').filter(x => !x.startsWith(name + '=')) : [];
+      items.push(kv);
+      cookieJar = items.join('; ');
+    },
+    getElementById: id => (id === 'cv' ? canvasStub : (id === 'boot' ? bootStub : errStub)),
+    addEventListener: noop, hidden: false
+  },
   localStorage: {
     getItem: k => (k in storage ? storage[k] : null),
     setItem: (k, v) => { storage[k] = String(v); }
@@ -81,6 +98,7 @@ sandbox.window.window = sandbox.window;
 sandbox.window.document = sandbox.document;
 sandbox.window.localStorage = sandbox.localStorage;
 sandbox.window.atob = sandbox.atob;
+sandbox.window.btoa = sandbox.btoa;
 sandbox.window.Uint8Array = Uint8Array;
 
 vm.runInNewContext(code, sandbox, { filename: 'prototype/index.html' });
@@ -93,7 +111,44 @@ const CHAPTERS = g.CHAPTERS;
 const DAILY_POOL = g.DAILY_POOL;
 const issues = [];
 
-if (html !== docsHtml) issues.push('docs/index.html 与 prototype/index.html 未同步一致');
+if (!sandbox.window.__bootOk) issues.push('prototype/index.html 未触发 __hideBoot()');
+if (errStub.style.display === 'block') issues.push(`prototype/index.html 触发了致命错误: ${errStub.textContent}`);
+
+// 校验线上瘦身版 docs/index.html + docs/audio/*.mp3
+const docsBytes = Buffer.byteLength(docsHtml);
+const docsAudioDir = path.join(__dirname, '..', 'docs', 'audio');
+const docsMp3s = fs.existsSync(docsAudioDir) ? fs.readdirSync(docsAudioDir).filter(f => f.endsWith('.mp3')) : [];
+if (!docsHtml) issues.push('docs/index.html 缺失');
+if (docsBytes > 260 * 1024) issues.push(`docs/index.html 体积过大 (${(docsBytes / 1024).toFixed(1)} KB)，未剥离 INLINE_AUDIO`);
+if (docsHtml.includes('window.AUDIO_BANK = {')) issues.push('docs/index.html 仍包含内联 base64 AUDIO_BANK');
+if (!docsHtml.includes('id="boot"')) issues.push('docs/index.html 缺少首屏加载指示 #boot');
+if (docsMp3s.length !== 20) issues.push(`docs/audio MP3 数量应为 20，实为 ${docsMp3s.length}`);
+{
+  // 在无 AUDIO_BANK、弱网 fetch 失败场景下验证 docs/index.html 仍能零报错首屏起盘
+  const dScripts = [...docsHtml.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(m => m[1]);
+  const dErr = { style: { display: 'none' }, textContent: '' };
+  const dBoot = { style: {}, parentNode: { removeChild: noop } };
+  const dCv = { width: 0, height: 0, style: {}, getContext: () => ctxStub, getBoundingClientRect: () => ({ left: 0, top: 0, width: 360, height: 740 }), addEventListener: noop };
+  const dBox = {
+    console, Math, Date, JSON, Object, Array, String, Number, Boolean, Error, RegExp, Set, Map,
+    Uint8Array, Float32Array, Promise,
+    atob: b64 => Buffer.from(b64, 'base64').toString('binary'),
+    fetch: () => Promise.reject(new Error('offline-test')),
+    setTimeout: noop, clearTimeout: noop, requestAnimationFrame: noop,
+    document: { readyState: 'complete', documentElement: { clientWidth: 360, clientHeight: 740 }, getElementById: id => (id === 'cv' ? dCv : (id === 'boot' ? dBoot : dErr)), addEventListener: noop, hidden: false },
+    localStorage: { getItem: () => null, setItem: noop },
+    navigator: {},
+    window: { innerWidth: 360, innerHeight: 740, devicePixelRatio: 3, addEventListener: noop, AudioContext: FakeAudioContext }
+  };
+  dBox.globalThis = dBox; dBox.window.window = dBox.window; dBox.window.document = dBox.document; dBox.window.fetch = dBox.fetch;
+  vm.runInNewContext(dScripts.join('\n;\n'), dBox, { filename: 'docs/index.html' });
+  if (!dBox.window.__bootOk || dErr.style.display === 'block' || !dBox.__game) {
+    issues.push(`docs/index.html 弱网启动异常: bootOk=${dBox.window.__bootOk}, err=${dErr.textContent}`);
+  }
+  dBox.__game.AudioBus.unlock();
+  dBox.__game.draw();
+}
+
 if (CHAPTERS.length !== 8) issues.push(`章节数应为 8，实为 ${CHAPTERS.length}`);
 if (LEVELS.length !== 80) issues.push(`主线关卡数应为 80，实为 ${LEVELS.length}`);
 if (DAILY_POOL.length !== 36) issues.push(`每日精题池数应为 36，实为 ${DAILY_POOL.length}`);
@@ -239,40 +294,113 @@ let lastTransform = null;
 const origSetTransform = ctxStub.setTransform;
 ctxStub.setTransform = (a, b, c, d, e, f) => { lastTransform = [a, b, c, d, e, f]; };
 
-// 7a. 标准安卓 360×740 dpr=3（模拟 GPU 重置后每帧必须重新 setTransform(3,0,0,3,0,0)）
+// 7a. 标准安卓 360×740 dpr=3（背板封顶 2x 防止 XWeb GPU 显存黑屏，每帧重设 setTransform(2,0,0,2,0,0)）
 sandbox.window.devicePixelRatio = 3;
-canvasStub.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 740 });
+sandbox.window.innerWidth = 360; sandbox.window.innerHeight = 740;
+sandbox.document.documentElement.clientWidth = 360; sandbox.document.documentElement.clientHeight = 740;
 g.draw();
-if (!lastTransform || Math.abs(lastTransform[0] - 3) > 0.02 || Math.abs(lastTransform[3] - 3) > 0.02) {
+if (canvasStub.style.width !== '360px' || canvasStub.style.height !== '740px') {
+  issues.push(`安卓 360×740 CSS 尺寸未满屏: ${canvasStub.style.width}×${canvasStub.style.height}`);
+}
+if (!lastTransform || Math.abs(lastTransform[0] - 2) > 0.02 || Math.abs(lastTransform[3] - 2) > 0.02) {
   issues.push(`安卓 360×740@3x setTransform 异常: ${JSON.stringify(lastTransform)}`);
 }
 lastTransform = null;
 g.draw(); // 模拟 GPU 丢失后下一帧不触发 resize 也必须重设 setTransform
-if (!lastTransform || Math.abs(lastTransform[0] - 3) > 0.02) {
+if (!lastTransform || Math.abs(lastTransform[0] - 2) > 0.02) {
   issues.push('每帧未重设 setTransform，存在安卓 XWeb 缩回左上角 1/3 风险');
 }
 
-// 7b. 安卓 XWeb 未按 device-width 缩放导致返回 1080×2200 物理像素 CSS 宽（dpr=1）
+// 7b. 安卓 XWeb 未按 device-width 缩放导致返回 1080×2200 物理像素视口（dpr=1）
 sandbox.window.devicePixelRatio = 1;
-canvasStub.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1080, height: 2200 });
+sandbox.window.innerWidth = 1080; sandbox.window.innerHeight = 2200;
+sandbox.document.documentElement.clientWidth = 1080; sandbox.document.documentElement.clientHeight = 2200;
 g.draw();
-if (g.V.w !== 390 || !lastTransform || Math.abs(lastTransform[0] - 1080 / 390) > 0.05) {
-  issues.push(`安卓 1080×2200 物理视口归一化异常: V.w=${g.V.w}, tf=${JSON.stringify(lastTransform)}`);
+if (g.V.w !== 390 || canvasStub.style.width !== '1080px' || canvasStub.width > 1920 || canvasStub.height > 1920 ||
+    !lastTransform || Math.abs(lastTransform[0] - canvasStub.width / 390) > 0.05) {
+  issues.push(`安卓 1080×2200 物理视口归一化异常: V.w=${g.V.w}, buf=${canvasStub.width}×${canvasStub.height}, tf=${JSON.stringify(lastTransform)}`);
 }
 
 // 恢复默认 390×760
 sandbox.window.devicePixelRatio = 2;
-canvasStub.getBoundingClientRect = () => ({ left: 0, top: 0, width: 390, height: 760 });
+sandbox.window.innerWidth = 390; sandbox.window.innerHeight = 760;
+sandbox.document.documentElement.clientWidth = 390; sandbox.document.documentElement.clientHeight = 760;
 ctxStub.setTransform = origSetTransform;
 
-// 8. 切 8 章选关 + 封面 + 音频三态渲染无报错
+// 8. 切 8 章选关 + 封面 + 个人档案弹窗 + 音频三态渲染无报错
 g.gotoTitle(); g.draw();
+g.setProfileOpen(true); g.draw();
+g.setProfileOpen(false);
 g.gotoMenu();
 for (let c = 0; c < 8; c++) { g.setMenuChapter(c); g.draw(); }
 g.AudioBus.cycleMode(); // sfx
 if (g.AudioBus.getSampleStats().ambientOn) issues.push('仅音效模式未停氛围底音');
 g.AudioBus.cycleMode(); // mute
 g.AudioBus.cycleMode(); // all
+
+// 9. 退出重进不清空进度校验（主线中途现场恢复 + 无尽楼层续航 + Cookie 兜底恢复 + 存档码导入导出）
+g.getProgress().profile.name = '测试星航员';
+g.startLevel(28); // 第 29 关，走 1 步后退出
+const sol28 = g.solveCurrent(g.getLevel().par, 20000);
+if (sol28 && sol28.length >= 2) {
+  g.move(sol28[0][0], sol28[0][1], sol28[0][2]);
+  for (let f = 0; f < 40; f++) g.tick(1/60);
+}
+const savedMoves28 = g.getState().moves;
+const saveCodeStr = g.exportSaveCode();
+if (!saveCodeStr.startsWith('PL4:')) issues.push('存档码格式异常');
+
+// 模拟彻底关闭网页后重新打开（同 localStorage + cookieJar，全新 JS VM）
+{
+  const reErr = { style: { display: 'none' }, textContent: '' };
+  const reBoot = { style: {}, parentNode: { removeChild: noop } };
+  const reBox = {
+    console, Math, Date, JSON, Object, Array, String, Number, Boolean, Error, RegExp, Set, Map,
+    Uint8Array, Float32Array, Promise,
+    atob: sandbox.atob, btoa: sandbox.btoa,
+    setTimeout: noop, clearTimeout: noop, requestAnimationFrame: noop,
+    document: {
+      readyState: 'complete',
+      documentElement: { clientWidth: 390, clientHeight: 760 },
+      get cookie() { return cookieJar; },
+      set cookie(v) { cookieJar = String(v).split(';')[0]; },
+      getElementById: id => (id === 'cv' ? canvasStub : (id === 'boot' ? reBoot : reErr)),
+      addEventListener: noop, hidden: false
+    },
+    localStorage: sandbox.localStorage,
+    navigator: {},
+    window: { innerWidth: 390, innerHeight: 760, devicePixelRatio: 2, addEventListener: noop, AudioContext: FakeAudioContext }
+  };
+  reBox.globalThis = reBox; reBox.window.window = reBox.window; reBox.window.document = reBox.document;
+  reBox.window.localStorage = reBox.localStorage; reBox.window.atob = reBox.atob; reBox.window.btoa = reBox.btoa;
+  vm.runInNewContext(code, reBox, { filename: 'reopen-test' });
+  const rg = reBox.__game;
+  if (rg.getProgress().profile.name !== '测试星航员') issues.push('重进后个人昵称丢失');
+  if (Object.keys(rg.getProgress().stars).length !== 80) issues.push('重进后主线星数丢失');
+  const rs = rg.hasResumableSession();
+  if (!rs || rs.mode !== 'campaign' || rs.levelIndex !== 28 || rs.moves !== savedMoves28) {
+    issues.push(`重进后中途棋盘未保留: ${JSON.stringify(rs)}`);
+  } else {
+    rg.resumeSavedSession();
+    if (rg.getState().levelIndex !== 28 || rg.getState().moves !== savedMoves28) {
+      issues.push('恢复中途棋盘后状态不一致');
+    }
+  }
+  // 模拟 localStorage 被清但 Cookie 备份仍在，验证自动恢复
+  const lsCleared = {};
+  reBox.localStorage.getItem = k => (k in lsCleared ? lsCleared[k] : null);
+  reBox.localStorage.setItem = (k, v) => { lsCleared[k] = String(v); };
+  const fromCookie = rg.loadProgress();
+  if (fromCookie.profile.name !== '测试星航员' || Object.keys(fromCookie.stars).length < 80) {
+    issues.push('localStorage 清空后未能从 Cookie 兜底恢复存档');
+  }
+  // 验证导出/导入跨设备存档码
+  rg.setProgress(rg.loadProgress());
+  const okImp = rg.importSaveCode(saveCodeStr);
+  if (!okImp || rg.getProgress().profile.name !== '测试星航员' || Object.keys(rg.getProgress().stars).length !== 80) {
+    issues.push('跨设备存档码导入恢复失败');
+  }
+}
 
 if (issues.length) {
   console.error('AUDIT FAILED:\n- ' + issues.join('\n- '));
@@ -284,4 +412,4 @@ console.log(`主线: ${CHAPTERS.length} 章 ${LEVELS.length} 关全三星通过 
 console.log(`目标分布: 合成=${goalCounts.merge}, 归位=${goalCounts.dock}, 双子=${goalCounts.twin}, 破晶=${goalCounts.shatter}`);
 console.log(`新机制覆盖: 冰封=${frozenCount}关, ÷2衰变=${decayCount}关, 泥沼=${stickyCount}关, 异形虚空=${voidCount}关, 环面穿墙=${wrapCount}关`);
 console.log(`每日池: ${DAILY_POOL.length}×8=${DAILY_POOL.length * 8} 盘面全过检 | 无尽 10 层扩盘轨: ${floorSizes.join('→')} (强化=${perksTriggered}, 破障=OK)`);
-console.log(`音频: ${g.AudioBus.getSampleStats().decoded}/20 MP3 解码, 播放 ${g.AudioBus.getSampleStats().plays} 次 | 单文件大小 ${(Buffer.byteLength(html)/1024).toFixed(1)} KB`);
+console.log(`音频: ${g.AudioBus.getSampleStats().decoded}/20 MP3 解码, 播放 ${g.AudioBus.getSampleStats().plays} 次 | 单文件 ${(Buffer.byteLength(html)/1024).toFixed(1)} KB | 线上瘦身版 ${(docsBytes/1024).toFixed(1)} KB + ${docsMp3s.length} MP3`);

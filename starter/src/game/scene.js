@@ -98,8 +98,10 @@ function Scene(screen, input) {
   this.audio = audioMod.createAudioBus();
 
   this.scene = 'title';
+  this.profileOpen = false;
   this.menuChapter = 0;
   this.progress = this._loadProgress();
+  this._saveProgress();
   this.audio.setMode(this.progress.soundMode);
 
   this.st = {
@@ -142,7 +144,7 @@ function Scene(screen, input) {
 
   this.V = {};
   this._layout();
-  this.loadLevel(0);
+  this.loadLevel(this.nextLevelIndex());
 
   var self = this;
   input.on('start', function (x, y) { self._onDown(x, y); });
@@ -154,33 +156,214 @@ Scene.prototype.currentLevel = function () {
   return this.st.level || LEVELS[this.st.levelIndex] || LEVELS[0];
 };
 
-/* ============ 存档与进度 ============ */
+/* ============ 存档与个人档案进度 ============ */
+
+Scene.prototype._genProfileId = function () {
+  var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var s = 'WX-';
+  for (var i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+  return s;
+};
+
+Scene.prototype._defaultProgress = function () {
+  return {
+    v: 2,
+    profile: { id: this._genProfileId(), name: '微信星航员', totalMoves: 0, totalWins: 0, totalMerges: 0, updatedAt: 0 },
+    unlocked: 1, lastLevelIndex: 0, stars: {}, soundMode: 'all', tutorial: 0, sandbox: true,
+    combo: { cur: 0, best: 0 }, best: {},
+    dailyHistory: {}, bestEndless: 0,
+    endlessRun: null, session: null
+  };
+};
 
 Scene.prototype._loadProgress = function () {
-  var p = {
-    unlocked: 1, stars: {}, soundMode: 'all', tutorial: 0, sandbox: true,
-    combo: { cur: 0, best: 0 }, best: {},
-    dailyHistory: {}, bestEndless: 0
-  };
+  var p = this._defaultProgress();
   var o = storage.read(SAVE_KEY, null);
   if (!o || typeof o !== 'object') return p;
+  if (o.profile && typeof o.profile === 'object') {
+    if (typeof o.profile.id === 'string' && o.profile.id.length >= 3) p.profile.id = o.profile.id.slice(0, 16);
+    if (typeof o.profile.name === 'string' && o.profile.name.trim()) p.profile.name = o.profile.name.trim().slice(0, 12);
+    if (typeof o.profile.totalMoves === 'number') p.profile.totalMoves = Math.max(0, o.profile.totalMoves | 0);
+    if (typeof o.profile.totalWins === 'number') p.profile.totalWins = Math.max(0, o.profile.totalWins | 0);
+    if (typeof o.profile.totalMerges === 'number') p.profile.totalMerges = Math.max(0, o.profile.totalMerges | 0);
+    if (typeof o.profile.updatedAt === 'number') p.profile.updatedAt = Math.max(0, o.profile.updatedAt);
+  }
   if (typeof o.unlocked === 'number') p.unlocked = Math.max(1, Math.min(Math.max(1, LEVELS.length), Math.floor(o.unlocked)));
+  if (typeof o.lastLevelIndex === 'number') p.lastLevelIndex = Math.max(0, Math.min(Math.max(0, LEVELS.length - 1), Math.floor(o.lastLevelIndex)));
   if (o.stars && typeof o.stars === 'object') p.stars = o.stars;
   if (o.soundMode === 'all' || o.soundMode === 'sfx' || o.soundMode === 'mute') p.soundMode = o.soundMode;
   if (typeof o.tutorial === 'number') p.tutorial = o.tutorial;
   if (typeof o.sandbox === 'boolean') p.sandbox = o.sandbox;
   if (o.combo && typeof o.combo === 'object') {
-    p.combo.cur = o.combo.cur | 0;
-    p.combo.best = o.combo.best | 0;
+    p.combo.cur = Math.max(0, o.combo.cur | 0);
+    p.combo.best = Math.max(0, o.combo.best | 0);
   }
   if (o.best && typeof o.best === 'object') p.best = o.best;
   if (o.dailyHistory && typeof o.dailyHistory === 'object') p.dailyHistory = o.dailyHistory;
   if (typeof o.bestEndless === 'number') p.bestEndless = Math.max(0, o.bestEndless | 0);
+  if (o.endlessRun && typeof o.endlessRun === 'object' && typeof o.endlessRun.floor === 'number' && o.endlessRun.floor >= 1) {
+    p.endlessRun = {
+      floor: Math.max(1, o.endlessRun.floor | 0),
+      fuel: Math.max(0, o.endlessRun.fuel | 0),
+      maxFuel: Math.max(12, o.endlessRun.maxFuel | 0),
+      floorStartFuel: Math.max(0, (o.endlessRun.floorStartFuel != null ? o.endlessRun.floorStartFuel : o.endlessRun.fuel) | 0),
+      breakers: Math.max(0, o.endlessRun.breakers | 0),
+      parBonusExtra: Math.max(0, o.endlessRun.parBonusExtra | 0),
+      runSeed: (o.endlessRun.runSeed >>> 0) || 1,
+      usedKeys: (o.endlessRun.usedKeys && typeof o.endlessRun.usedKeys === 'object') ? o.endlessRun.usedKeys : {},
+      pendingPerk: !!o.endlessRun.pendingPerk,
+      lastGain: o.endlessRun.lastGain | 0,
+      lastWasPar: !!o.endlessRun.lastWasPar,
+      newBest: !!o.endlessRun.newBest
+    };
+  }
+  if (o.session && typeof o.session === 'object' && Array.isArray(o.session.grid) && o.session.grid.length > 0) {
+    p.session = o.session;
+  }
   return p;
 };
 
 Scene.prototype._saveProgress = function () {
+  if (!this.progress.profile) this.progress.profile = this._defaultProgress().profile;
+  this.progress.profile.updatedAt = Date.now();
   storage.write(SAVE_KEY, this.progress);
+};
+
+Scene.prototype._captureEndlessRun = function () {
+  var e = this.endless;
+  if (!e.active) return null;
+  var uk = {};
+  for (var k in e.usedKeys) if (e.usedKeys.hasOwnProperty(k)) uk[k] = true;
+  return {
+    floor: e.floor, fuel: e.fuel, maxFuel: e.maxFuel, floorStartFuel: e.floorStartFuel,
+    breakers: e.breakers, parBonusExtra: e.parBonusExtra, runSeed: e.runSeed,
+    usedKeys: uk, pendingPerk: !!e.pendingPerk, lastGain: e.lastGain,
+    lastWasPar: !!e.lastWasPar, newBest: !!e.newBest
+  };
+};
+
+Scene.prototype._syncSessionToProgress = function () {
+  var st = this.st;
+  if (!st.level || !st.grid || !st.grid.length) return;
+  if (st.mode === 'endless') {
+    if (st.status === 'fail') {
+      this.progress.endlessRun = null;
+      this.progress.session = null;
+      return;
+    }
+    this.progress.endlessRun = this._captureEndlessRun();
+  }
+  if (st.status === 'playing' || (st.mode === 'endless' && st.status === 'win')) {
+    var hTrim = st.history.length > 12 ? st.history.slice(st.history.length - 12) : st.history;
+    var hCopy = [];
+    for (var i = 0; i < hTrim.length; i++) {
+      var hi = hTrim[i];
+      hCopy.push({
+        grid: phys.cloneGrid(hi.grid), pads: phys.cloneGrid(hi.pads), frozen: phys.cloneGrid(hi.frozen),
+        moves: hi.moves, fuel: hi.fuel, breakers: hi.breakers
+      });
+    }
+    this.progress.session = {
+      mode: st.mode, levelIndex: st.levelIndex,
+      dateKey: st.level.dateKey || (st.mode === 'daily' ? phys.todayKey() : ''),
+      cols: st.cols, rows: st.rows,
+      grid: phys.cloneGrid(st.grid), pads: phys.cloneGrid(st.pads), frozen: phys.cloneGrid(st.frozen),
+      moves: st.moves, hintUsed: !!st.hintUsed, status: st.status, stars: st.stars,
+      history: hCopy, savedAt: Date.now()
+    };
+  } else {
+    this.progress.session = null;
+  }
+};
+
+Scene.prototype.hasResumableSession = function () {
+  var s = this.progress.session;
+  if (!s || !Array.isArray(s.grid) || !s.grid.length) return null;
+  if (s.mode === 'campaign') return (s.status === 'playing' && typeof s.levelIndex === 'number' && LEVELS[s.levelIndex]) ? s : null;
+  if (s.mode === 'daily') return (s.status === 'playing' && s.dateKey === phys.todayKey()) ? s : null;
+  if (s.mode === 'endless') return (this.progress.endlessRun && (s.status === 'playing' || s.status === 'win')) ? s : null;
+  return null;
+};
+
+Scene.prototype.resumeSavedSession = function () {
+  var s = this.hasResumableSession();
+  if (!s) {
+    if (this.progress.endlessRun) return this.resumeEndlessRun();
+    this.startLevel(this.nextLevelIndex());
+    return false;
+  }
+  if (s.mode === 'campaign') {
+    this.endless.active = false;
+    this.scene = 'game';
+    this.loadLevelObj(LEVELS[s.levelIndex], 'campaign', s.levelIndex);
+  } else if (s.mode === 'daily') {
+    var dL = phys.getDailyLevel(s.dateKey, DAILY_POOL);
+    if (!dL) { this.startLevel(this.nextLevelIndex()); return false; }
+    this.endless.active = false;
+    this.scene = 'game';
+    this.loadLevelObj(dL, 'daily', -1);
+  } else if (s.mode === 'endless') {
+    var er = this.progress.endlessRun, e = this.endless;
+    e.active = true; e.floor = er.floor; e.fuel = er.fuel; e.maxFuel = er.maxFuel;
+    e.floorStartFuel = er.floorStartFuel; e.breakers = er.breakers; e.parBonusExtra = er.parBonusExtra;
+    e.runSeed = er.runSeed; e.usedKeys = {};
+    for (var uk in er.usedKeys) if (er.usedKeys.hasOwnProperty(uk)) e.usedKeys[uk] = true;
+    e.pendingPerk = !!er.pendingPerk; e.lastGain = er.lastGain | 0; e.lastWasPar = !!er.lastWasPar; e.newBest = !!er.newBest;
+    var eL = phys.buildEndlessFloor(e.floor, LEVELS, DAILY_POOL, e.runSeed, {});
+    var dimBuilt = phys.levelDims(eL);
+    if (dimBuilt.cols !== (s.cols || s.grid[0].length) || dimBuilt.rows !== (s.rows || s.grid.length)) {
+      eL = phys.buildEndlessFloor(e.floor, LEVELS, DAILY_POOL, e.runSeed, e.usedKeys);
+    }
+    this.scene = 'game';
+    this.loadLevelObj(eL, 'endless', -1);
+  }
+  var st = this.st;
+  if (s.grid.length === st.rows && s.grid[0].length === st.cols) {
+    st.grid = phys.cloneGrid(s.grid);
+    if (Array.isArray(s.pads) && s.pads.length === st.rows) st.pads = phys.cloneGrid(s.pads);
+    if (Array.isArray(s.frozen) && s.frozen.length === st.rows) st.frozen = phys.cloneGrid(s.frozen);
+    st.moves = Math.max(0, s.moves | 0);
+    st.hintUsed = !!s.hintUsed;
+    st.status = s.status === 'win' ? 'win' : 'playing';
+    st.stars = s.stars | 0;
+    st.history = Array.isArray(s.history) ? s.history.map(function (h) {
+      return {
+        grid: phys.cloneGrid(h.grid), pads: phys.cloneGrid(h.pads), frozen: phys.cloneGrid(h.frozen),
+        moves: h.moves | 0, fuel: h.fuel | 0, breakers: h.breakers | 0
+      };
+    }) : [];
+    st.introT = 0;
+    if (st.status === 'win') { st._winSound = true; this.overlayT = 1; }
+  }
+  return true;
+};
+
+Scene.prototype.resumeEndlessRun = function () {
+  var er = this.progress.endlessRun;
+  if (!er) { this.startEndless(); return false; }
+  if (this.progress.session && this.progress.session.mode === 'endless') return this.resumeSavedSession();
+  var e = this.endless;
+  e.active = true; e.floor = er.floor; e.fuel = er.fuel; e.maxFuel = er.maxFuel;
+  e.floorStartFuel = er.floorStartFuel; e.breakers = er.breakers; e.parBonusExtra = er.parBonusExtra;
+  e.runSeed = er.runSeed; e.usedKeys = {};
+  for (var uk in er.usedKeys) if (er.usedKeys.hasOwnProperty(uk)) e.usedKeys[uk] = true;
+  e.pendingPerk = !!er.pendingPerk; e.lastGain = er.lastGain | 0; e.lastWasPar = !!er.lastWasPar; e.newBest = !!er.newBest;
+  this.scene = 'game';
+  this.loadEndlessFloor();
+  return true;
+};
+
+Scene.prototype.continueOrStartEndless = function () {
+  if (this.progress.endlessRun) return this.resumeEndlessRun();
+  this.startEndless();
+  return true;
+};
+
+Scene.prototype.continueOrStartDaily = function () {
+  var s = this.hasResumableSession();
+  if (s && s.mode === 'daily' && s.dateKey === phys.todayKey()) return this.resumeSavedSession();
+  this.startDaily();
+  return true;
 };
 
 Scene.prototype.isLevelUnlocked = function (index) {
@@ -194,10 +377,15 @@ Scene.prototype.countCleared = function () {
 };
 
 Scene.prototype.nextLevelIndex = function () {
-  for (var i = 0; i < LEVELS.length; i++) {
+  var li = typeof this.progress.lastLevelIndex === 'number' ? this.progress.lastLevelIndex : 0;
+  if (li >= 0 && li < LEVELS.length && this.isLevelUnlocked(li) && !this.progress.stars[li]) return li;
+  for (var i = li; i < LEVELS.length; i++) {
     if (this.isLevelUnlocked(i) && !this.progress.stars[i]) return i;
   }
-  return Math.max(0, Math.min(this.progress.unlocked - 1, LEVELS.length - 1));
+  for (var j = 0; j < li; j++) {
+    if (this.isLevelUnlocked(j) && !this.progress.stars[j]) return j;
+  }
+  return Math.max(0, Math.min(li, LEVELS.length - 1));
 };
 
 /* ============ 微信安全区与胶囊避让布局 ============ */
@@ -227,6 +415,7 @@ Scene.prototype._layout = function () {
   var navH = Math.max(32, Math.min(38, cap.height || 32));
   V.menuBack = { x: 14, y: cap.top, w: 36, h: navH };
   V.backBtn  = { x: 14, y: cap.top, w: 36, h: navH };
+  V.profileBtn = { x: 14, y: cap.top, w: Math.max(140, Math.min(204, cap.left - 24)), h: navH };
 
   var headerTop = Math.max(safeTop + 10, cap.bottom + 8);
   V.headerTop = headerTop;
@@ -257,6 +446,12 @@ Scene.prototype._layout = function () {
   V.dailyBtn   = { x: tx, y: V.selectBtn.y - 58, w: halfW, h: 48 };
   V.endlessBtn = { x: tx + halfW + 10, y: V.selectBtn.y - 58, w: tw - halfW - 10, h: 48 };
   V.startBtn   = { x: tx, y: V.dailyBtn.y - 62, w: tw, h: 52 };
+
+  // 个人档案弹窗布局
+  var mw = Math.min(W - 28, 324), mh = 340;
+  var mx = Math.round((W - mw) / 2), my = Math.round((H - mh) / 2);
+  V.profCard = { x: mx, y: my, w: mw, h: mh };
+  V.profCloseBtn = { x: mx + 18, y: my + mh - 52, w: mw - 36, h: 38 };
 
   // 结算浮层按钮
   var ow = Math.min(W * 0.66, 240);
@@ -401,6 +596,9 @@ Scene.prototype.startLevel = function (index) {
   this.endless.active = false;
   this.scene = 'game';
   this.loadLevel(index);
+  this.progress.lastLevelIndex = index;
+  this._syncSessionToProgress();
+  this._saveProgress();
 };
 
 Scene.prototype.startDaily = function (dateKey) {
@@ -410,6 +608,8 @@ Scene.prototype.startDaily = function (dateKey) {
   this.endless.active = false;
   this.scene = 'game';
   this.loadLevelObj(L, 'daily', -1);
+  this._syncSessionToProgress();
+  this._saveProgress();
 };
 
 Scene.prototype.startEndless = function (customSeed) {
@@ -429,6 +629,8 @@ Scene.prototype.loadEndlessFloor = function () {
   e.floorStartFuel = e.fuel;
   e.pendingPerk = false;
   this.loadLevelObj(L, 'endless', -1);
+  this._syncSessionToProgress();
+  this._saveProgress();
 };
 
 Scene.prototype.pickEndlessPerk = function (perkId) {
@@ -446,15 +648,19 @@ Scene.prototype.pickEndlessPerk = function (perkId) {
 };
 
 Scene.prototype.gotoMenu = function () {
+  if (this.scene === 'game') { this._syncSessionToProgress(); this._saveProgress(); }
   if (this.st.mode === 'campaign' && LEVELS[this.st.levelIndex]) this.menuChapter = LEVELS[this.st.levelIndex].chapter || 0;
   this.endless.active = false;
+  this.profileOpen = false;
   this.scene = 'menu';
   this.animQueue = []; this.anim = null; this.shake = null;
   this.effects = []; this.parts = []; this.floats = []; this.screenShake = 0; this.hitstop = 0;
 };
 
 Scene.prototype.gotoTitle = function () {
+  if (this.scene === 'game') { this._syncSessionToProgress(); this._saveProgress(); }
   this.endless.active = false;
+  this.profileOpen = false;
   this.scene = 'title';
   this.animQueue = []; this.anim = null; this.shake = null;
   this.effects = []; this.parts = []; this.floats = []; this.screenShake = 0; this.hitstop = 0;
@@ -500,6 +706,8 @@ Scene.prototype.undo = function () {
   this.animQueue = []; this.anim = null; this.shake = null; this.screenShake = 0; this.hitstop = 0;
   this.rewind = 0.3;
   this.audio.play('undo');
+  this._syncSessionToProgress();
+  this._saveProgress();
   return true;
 };
 
@@ -512,6 +720,8 @@ Scene.prototype.restart = function () {
   } else {
     this.loadLevel(this.st.levelIndex);
   }
+  this._syncSessionToProgress();
+  this._saveProgress();
 };
 
 Scene.prototype.useBreakerAt = function (x, y) {
@@ -529,6 +739,8 @@ Scene.prototype.useBreakerAt = function (x, y) {
     sdk.vibrate('light');
     st.breakerMode = false; st.selected = null; st.preview = null;
     this._checkStatus();
+    this._syncSessionToProgress();
+    this._saveProgress();
     return true;
   }
   if (st.pads[y][x] === PAD_DECAY || st.pads[y][x] === PAD_STICKY) {
@@ -543,6 +755,8 @@ Scene.prototype.useBreakerAt = function (x, y) {
     sdk.vibrate('light');
     st.breakerMode = false; st.selected = null; st.preview = null;
     this._checkStatus();
+    this._syncSessionToProgress();
+    this._saveProgress();
     return true;
   }
   st.toast = { msg: '请点击冰封星或 ÷2/泥沼格', t: 2.2 };
@@ -634,10 +848,15 @@ Scene.prototype.applyPreview = function () {
 
   if (st.mode === 'campaign' && st.levelIndex === 0 && this.progress.tutorial < 1 && p.totalMerges > 0) {
     this.progress.tutorial = 1;
-    this._saveProgress();
+  }
+  if (this.progress.profile) {
+    this.progress.profile.totalMoves = (this.progress.profile.totalMoves || 0) + 1;
+    this.progress.profile.totalMerges = (this.progress.profile.totalMerges || 0) + (p.totalMerges || 0);
   }
 
   this._checkStatus();
+  this._syncSessionToProgress();
+  this._saveProgress();
   return true;
 };
 
@@ -650,6 +869,7 @@ Scene.prototype._checkStatus = function () {
     var s = st.moves <= L.par ? 3 : (remain >= 1 ? 2 : 1);
     if (st.hintUsed && s > 2) s = 2;
     st.stars = s;
+    if (this.progress.profile) this.progress.profile.totalWins = (this.progress.profile.totalWins || 0) + 1;
 
     if (st.mode === 'campaign') {
       var i = st.levelIndex;
@@ -659,6 +879,7 @@ Scene.prototype._checkStatus = function () {
       var oldUnlocked = this.progress.unlocked;
       if (st.stars > (this.progress.stars[i] || 0)) this.progress.stars[i] = st.stars;
       if (i + 2 > this.progress.unlocked) this.progress.unlocked = Math.min(LEVELS.length, i + 2);
+      this.progress.lastLevelIndex = Math.min(LEVELS.length - 1, i + 1);
       st._unlockedNew = !this.progress.sandbox && this.progress.unlocked > oldUnlocked;
       if (!st._comboCounted) {
         st._comboCounted = true;
@@ -668,6 +889,7 @@ Scene.prototype._checkStatus = function () {
           st._comboNow = this.progress.combo.cur;
         } else { this.progress.combo.cur = 0; st._comboNow = 0; }
       }
+      this.progress.session = null;
       this._saveProgress();
     } else if (st.mode === 'daily') {
       var dk = L.dateKey || phys.todayKey();
@@ -676,6 +898,7 @@ Scene.prototype._checkStatus = function () {
       if (!prevRec || st.stars > prevRec.stars || (st.stars === prevRec.stars && st.moves < prevRec.moves)) {
         this.progress.dailyHistory[dk] = { stars: st.stars, moves: st.moves, par: L.par };
       }
+      this.progress.session = null;
       this._saveProgress();
     } else if (st.mode === 'endless') {
       var e = this.endless;
@@ -686,9 +909,10 @@ Scene.prototype._checkStatus = function () {
       e.newBest = e.floor > (this.progress.bestEndless || 0);
       if (e.floor > (this.progress.bestEndless || 0)) {
         this.progress.bestEndless = e.floor;
-        this._saveProgress();
       }
       e.pendingPerk = (e.floor % 3 === 0);
+      this.progress.endlessRun = this._captureEndlessRun();
+      this._saveProgress();
     }
     return;
   }
@@ -700,9 +924,17 @@ Scene.prototype._checkStatus = function () {
   if (outOfFuel || outOfSteps || noMoves) {
     st.status = 'fail';
     st._failReason = outOfFuel ? '共享燃料耗尽' : (noMoves && !outOfSteps ? '已无合法移动' : '本关步数耗尽');
-    if (st.mode === 'campaign' && !st._comboCounted) {
+    if (st.mode === 'endless') {
+      this.progress.endlessRun = null;
+      this.progress.session = null;
+      this._saveProgress();
+    } else if (st.mode === 'campaign' && !st._comboCounted) {
       st._comboCounted = true;
       this.progress.combo.cur = 0;
+      this.progress.session = null;
+      this._saveProgress();
+    } else {
+      this.progress.session = null;
       this._saveProgress();
     }
   }
@@ -722,7 +954,11 @@ Scene.prototype.buildShareTitle = function () {
 
 /* ============ 前后台生命周期 ============ */
 
-Scene.prototype.onHide = function () { this.audio.onHide(); };
+Scene.prototype.onHide = function () {
+  if (this.scene === 'game') this._syncSessionToProgress();
+  this._saveProgress();
+  this.audio.onHide();
+};
 Scene.prototype.onShow = function () { this.audio.onShow(); };
 
 /* ============ 粒子 / 飘字 / 动画更新 ============ */
@@ -943,10 +1179,24 @@ Scene.prototype._onDown = function (px, py) {
   this.audio.unlock();
   var V = this.V, st = this.st;
 
+  if (this.profileOpen) {
+    if (inRect(px, py, V.profCloseBtn) || !inRect(px, py, V.profCard)) {
+      this.audio.play('tap');
+      this.profileOpen = false;
+    }
+    return;
+  }
+
   if (this.scene === 'title') {
-    if (inRect(px, py, V.startBtn))   { this.audio.play('tap'); this.startLevel(this.nextLevelIndex()); return; }
-    if (inRect(px, py, V.dailyBtn))   { this.audio.play('tap'); this.startDaily(); return; }
-    if (inRect(px, py, V.endlessBtn)) { this.audio.play('tap'); this.startEndless(); return; }
+    if (inRect(px, py, V.profileBtn)) { this.audio.play('tap'); this.profileOpen = true; return; }
+    if (inRect(px, py, V.startBtn))   {
+      this.audio.play('tap');
+      if (this.hasResumableSession()) this.resumeSavedSession();
+      else this.startLevel(this.nextLevelIndex());
+      return;
+    }
+    if (inRect(px, py, V.dailyBtn))   { this.audio.play('tap'); this.continueOrStartDaily(); return; }
+    if (inRect(px, py, V.endlessBtn)) { this.audio.play('tap'); this.continueOrStartEndless(); return; }
     if (inRect(px, py, V.selectBtn))  { this.audio.play('tap'); this.gotoMenu(); return; }
     return;
   }
@@ -954,9 +1204,15 @@ Scene.prototype._onDown = function (px, py) {
   if (this.scene === 'menu') {
     if (inRect(px, py, V.menuBack))       { this.audio.play('tap'); this.gotoTitle(); return; }
     if (inRect(px, py, V.sandboxBtn))     { this.progress.sandbox = !this.progress.sandbox; this._saveProgress(); this.audio.play('tap'); return; }
-    if (inRect(px, py, V.continueBtn))    { this.audio.play('tap'); this.startLevel(this.nextLevelIndex()); return; }
-    if (inRect(px, py, V.menuDailyBtn))   { this.audio.play('tap'); this.startDaily(); return; }
-    if (inRect(px, py, V.menuEndlessBtn)) { this.audio.play('tap'); this.startEndless(); return; }
+    if (inRect(px, py, V.continueBtn))    {
+      this.audio.play('tap');
+      var ms = this.hasResumableSession();
+      if (ms && ms.mode === 'campaign') this.resumeSavedSession();
+      else this.startLevel(this.nextLevelIndex());
+      return;
+    }
+    if (inRect(px, py, V.menuDailyBtn))   { this.audio.play('tap'); this.continueOrStartDaily(); return; }
+    if (inRect(px, py, V.menuEndlessBtn)) { this.audio.play('tap'); this.continueOrStartEndless(); return; }
     var tabIdx = this.hitChapterTab(px, py);
     if (tabIdx >= 0) { if (tabIdx !== this.menuChapter) { this.menuChapter = tabIdx; this.audio.play('tab'); } return; }
     var idx = this.hitCard(px, py);
@@ -1449,6 +1705,21 @@ Scene.prototype._drawTitle = function () {
   for (var k in this.progress.stars) if (this.progress.stars.hasOwnProperty(k)) totalStars += this.progress.stars[k];
 
   this._drawBackground();
+
+  // 左上角个人档案条（严格避开右上角微信胶囊）
+  if (V.profileBtn) {
+    var pr = V.profileBtn;
+    var pname = (this.progress.profile && this.progress.profile.name) || '微信星航员';
+    ctx.save();
+    this._roundRect(pr.x, pr.y, pr.w, pr.h, pr.h / 2);
+    ctx.fillStyle = 'rgba(18,24,48,0.82)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(94,242,255,0.34)'; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = '#34D399';
+    ctx.beginPath(); ctx.arc(pr.x + 13, pr.y + pr.h / 2, 3.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    this._text(pname + ' · 个人记录 ▸', pr.x + pr.w / 2 + 5, pr.y + pr.h / 2 + 4, 10.6, '#E0F7FF', 'center', 'bold');
+  }
+
   var titleY = Math.max(V.cap.bottom + 36, Math.round(V.h * 0.13));
   var blockTop = titleY + 30, blockBottom = V.startBtn.y - 46;
   var heroR = Math.max(22, Math.min(V.w * 0.17, 70, (blockBottom - blockTop) / 2.5));
@@ -1462,8 +1733,13 @@ Scene.prototype._drawTitle = function () {
   this._drawHero(V.w / 2, heroY, heroR);
 
   var cleared = this.countCleared();
+  var sess = this.hasResumableSession();
   var barY = V.startBtn.y - 26;
-  this._text(cleared + ' / ' + LEVELS.length + ' 关完成   ★ ' + totalStars + ' / ' + (LEVELS.length * 3), V.w / 2, barY - 8, 11, DIM, 'center');
+  var statusLine = cleared + ' / ' + LEVELS.length + ' 关完成   ★ ' + totalStars + ' / ' + (LEVELS.length * 3);
+  if (sess && sess.mode === 'campaign' && sess.moves > 0) statusLine = '已保留进度 · 第 ' + (sess.levelIndex + 1) + ' 关（已走 ' + sess.moves + ' 步）';
+  else if (sess && sess.mode === 'endless' && this.progress.endlessRun) statusLine = '已保留进度 · 无尽第 ' + this.progress.endlessRun.floor + ' 层（燃料 ' + this.progress.endlessRun.fuel + '）';
+  else if (sess && sess.mode === 'daily' && sess.moves > 0) statusLine = '已保留进度 · 今日星图（已走 ' + sess.moves + ' 步）';
+  this._text(statusLine, V.w / 2, barY - 8, 11, (sess && (sess.moves > 0 || sess.mode === 'endless')) ? '#6EE7B7' : DIM, 'center');
   var bwid = Math.min(V.w * 0.60, 224), bx = (V.w - bwid) / 2;
   this._roundRect(bx, barY, bwid, 5.5, 3);
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill();
@@ -1473,21 +1749,74 @@ Scene.prototype._drawTitle = function () {
     ctx.fillStyle = ACCENT; ctx.fill(); ctx.restore();
   }
 
+  var ctaLabel = '开 始 游 戏';
+  if (sess && sess.mode === 'endless' && this.progress.endlessRun) ctaLabel = '继续 · 无尽第 ' + this.progress.endlessRun.floor + ' 层';
+  else if (sess && sess.mode === 'campaign') ctaLabel = '继续 · 第 ' + (sess.levelIndex + 1) + ' 关';
+  else if (sess && sess.mode === 'daily') ctaLabel = '继续 · 今日星图';
+  else if (cleared > 0 || (this.progress.lastLevelIndex || 0) > 0) ctaLabel = '继续 · 第 ' + (this.nextLevelIndex() + 1) + ' 关';
+
   var pulse = 0.5 + 0.5 * Math.sin(this.time * 2.6);
   this._roundRect(V.startBtn.x, V.startBtn.y, V.startBtn.w, V.startBtn.h, V.startBtn.h / 2);
   ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 20 + pulse * 12;
   var sg = ctx.createLinearGradient(V.startBtn.x, V.startBtn.y, V.startBtn.x + V.startBtn.w, V.startBtn.y);
   sg.addColorStop(0, '#7CF7FF'); sg.addColorStop(1, '#2FD3E8');
   ctx.fillStyle = sg; ctx.fill(); ctx.restore();
-  this._text('开 始 游 戏', V.w / 2, V.startBtn.y + V.startBtn.h / 2 + 7, 18.5, '#04161C', 'center', 'bold');
+  this._text(ctaLabel, V.w / 2, V.startBtn.y + V.startBtn.h / 2 + 7, 17, '#04161C', 'center', 'bold');
 
   var todayRec = this.progress.dailyHistory[phys.todayKey()];
   var streak = phys.calcDailyStreak(this.progress.dailyHistory);
-  var dailySub = todayRec ? ('今日 ★' + todayRec.stars + ' · 连胜' + streak + '天') : (streak > 0 ? ('连胜 ' + streak + ' 天') : '今日 5×5/6×6');
+  var dailySub = (sess && sess.mode === 'daily' && sess.moves > 0)
+    ? ('进行中 · ' + sess.moves + '步')
+    : (todayRec ? ('今日 ★' + todayRec.stars + ' · 连胜' + streak + '天') : (streak > 0 ? ('连胜 ' + streak + ' 天') : '今日 5×5/6×6'));
   this._drawModeCard(V.dailyBtn, '📅 每日星图', dailySub, FUEL);
-  this._drawModeCard(V.endlessBtn, '🌌 无尽星渊', this.progress.bestEndless > 0 ? ('最高第 ' + this.progress.bestEndless + ' 层') : '动态扩盘肉鸽', FLIP_COL);
+  var endSub = this.progress.endlessRun
+    ? ('继续第 ' + this.progress.endlessRun.floor + ' 层 · ⛽' + this.progress.endlessRun.fuel)
+    : (this.progress.bestEndless > 0 ? ('最高第 ' + this.progress.bestEndless + ' 层') : '动态扩盘肉鸽');
+  this._drawModeCard(V.endlessBtn, '🌌 无尽星渊', endSub, FLIP_COL);
 
   this._drawButton(V.selectBtn, '选关 · 8 章 80 关', false, true);
+};
+
+Scene.prototype._drawProfileModal = function () {
+  var ctx = this.ctx, V = this.V, c = V.profCard;
+  if (!c) return;
+  ctx.fillStyle = 'rgba(6,7,18,0.84)';
+  ctx.fillRect(0, 0, V.w, V.h);
+  ctx.save();
+  this._roundRect(c.x, c.y, c.w, c.h, 18);
+  ctx.fillStyle = '#10142C'; ctx.fill();
+  ctx.strokeStyle = 'rgba(94,242,255,0.45)'; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+
+  var prof = this.progress.profile || this._defaultProgress().profile;
+  var totalStars = 0, dailyDays = 0, k;
+  for (k in this.progress.stars) if (this.progress.stars.hasOwnProperty(k)) totalStars += (this.progress.stars[k] | 0);
+  for (k in this.progress.dailyHistory) if (this.progress.dailyHistory.hasOwnProperty(k)) dailyDays++;
+  var streak = phys.calcDailyStreak(this.progress.dailyHistory);
+
+  this._text('个人星图档案', c.x + c.w / 2, c.y + 30, 17, TEXT, 'center', 'bold');
+  this._text(prof.name + '  ·  ' + prof.id, c.x + c.w / 2, c.y + 52, 12.5, ACCENT, 'center', 'bold');
+  this._text('● 微信账号本地自动存档（退出不清空）', c.x + c.w / 2, c.y + 70, 10.5, '#6EE7B7', 'center');
+
+  var stats = [
+    { k: '主线通关', v: this.countCleared() + ' / ' + LEVELS.length + ' 关', col: ACCENT },
+    { k: '累计星数', v: '★ ' + totalStars + ' / ' + (LEVELS.length * 3), col: FUEL },
+    { k: '无尽最高', v: this.progress.bestEndless > 0 ? ('第 ' + this.progress.bestEndless + ' 层') : '未挑战', col: FLIP_COL },
+    { k: '每日打卡', v: dailyDays + ' 天 (连胜' + streak + ')', col: '#FDE047' },
+    { k: '三星连击', v: '最高 ' + ((this.progress.combo && this.progress.combo.best) || 0) + ' 连', col: SHOCK_COL },
+    { k: '累计推星', v: (prof.totalMoves || 0) + ' 步 / ' + (prof.totalMerges || 0) + ' 连合', col: '#6EE7B7' }
+  ];
+  var gPad = 16, gGap = 8, boxW = Math.floor((c.w - gPad * 2 - gGap) / 2), boxH = 44, gTop = c.y + 86;
+  for (var i = 0; i < stats.length; i++) {
+    var col = i % 2, row = Math.floor(i / 2);
+    var bx = c.x + gPad + col * (boxW + gGap), by = gTop + row * (boxH + 7);
+    this._roundRect(bx, by, boxW, boxH, 10);
+    ctx.fillStyle = 'rgba(255,255,255,0.045)'; ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.09)'; ctx.lineWidth = 1; ctx.stroke();
+    this._text(stats[i].k, bx + 10, by + 16, 10, DIM, 'left');
+    this._text(stats[i].v, bx + 10, by + 34, 12, stats[i].col, 'left', 'bold');
+  }
+  this._drawButton(V.profCloseBtn, '返回首页', true, true);
 };
 
 Scene.prototype._drawMenu = function () {
@@ -2066,6 +2395,7 @@ Scene.prototype.render = function () {
   if (this.scene === 'title') this._drawTitle();
   else if (this.scene === 'menu') this._drawMenu();
   else this._drawGame();
+  if (this.profileOpen) this._drawProfileModal();
 };
 
 module.exports = Scene;

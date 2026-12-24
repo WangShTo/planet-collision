@@ -34,8 +34,26 @@ const starterMod = levelsJs.replace(/\}\)\([^\n]+\);?\s*$/, '})(typeof module !=
 fs.writeFileSync(STARTER_LEVELS, starterMod, 'utf8');
 
 const DOCS_DIR = path.join(__dirname, '..', 'docs');
-fs.mkdirSync(DOCS_DIR, { recursive: true });
-fs.writeFileSync(path.join(DOCS_DIR, 'index.html'), html, 'utf8');
+const DOCS_AUDIO_DIR = path.join(DOCS_DIR, 'audio');
+const PROTO_AUDIO_DIR = path.join(PROTO, 'audio');
+fs.mkdirSync(DOCS_AUDIO_DIR, { recursive: true });
+
+// 线上 GitHub Pages 版（docs/）：把 20 个 MP3 拆到 docs/audio/ 后台异步加载，
+// 让 docs/index.html 首屏体积从 ~457 KB 瘦身到 ~188 KB（-60%），大幅降低国内弱网白/黑屏概率
+let audioCopied = 0;
+for (const name of fs.readdirSync(PROTO_AUDIO_DIR)) {
+  if (!name.endsWith('.mp3')) continue;
+  fs.copyFileSync(path.join(PROTO_AUDIO_DIR, name), path.join(DOCS_AUDIO_DIR, name));
+  audioCopied++;
+}
+const docsHtml = html.replace(
+  audRe,
+  '<!-- INLINE_AUDIO_START --><!-- online build loads audio/*.mp3 asynchronously --><!-- INLINE_AUDIO_END -->'
+);
+fs.writeFileSync(path.join(DOCS_DIR, 'index.html'), docsHtml, 'utf8');
 
 fs.writeFileSync(HTML_PATH, html, 'utf8');
-console.log(`Synced prototype/index.html + docs/index.html (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB) & starter/src/game/levels.js`);
+console.log(
+  `Synced prototype/index.html (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB, offline single-file) + ` +
+  `docs/index.html (${(Buffer.byteLength(docsHtml) / 1024).toFixed(1)} KB + ${audioCopied} async MP3s) & starter/src/game/levels.js`
+);

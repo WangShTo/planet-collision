@@ -4,31 +4,65 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0,minimum-scale=1.0,maximum-scale=1.0,user-scalable=no,viewport-fit=cover">
 <meta name="description" content="8章80关扩盘解谜：4×4到6×6异形环面、冰封/÷2衰变/泥沼、精准归位/双子/破晶、每日星图与无尽星渊，附20条真实水晶音效">
+<link rel="icon" href="data:,">
 <title>星球碰撞 · 扩盘星域与无尽星渊</title>
 <style>
   html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
     background: #07070f; overflow: hidden;
-    position: fixed; inset: 0;
-    display: flex; justify-content: center; align-items: center;
     touch-action: none; -webkit-user-select: none; user-select: none;
     -webkit-text-size-adjust: 100%;
     font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   }
-  canvas {
-    display: block; width: 100%; height: 100%;
+  #cv {
+    display: block; position: fixed; top: 0; left: 50%;
+    -webkit-transform: translateX(-50%); transform: translateX(-50%);
     touch-action: none;
   }
-  @media (min-aspect-ratio: 3/4) {
-    canvas { max-width: 520px; }
+  #boot {
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 50;
+    display: -webkit-flex; display: flex;
+    -webkit-flex-direction: column; flex-direction: column;
+    -webkit-align-items: center; align-items: center;
+    -webkit-justify-content: center; justify-content: center;
+    background: #07070f; color: #dbeafe; text-align: center; padding: 24px;
+  }
+  #boot .ring {
+    width: 42px; height: 42px; border-radius: 50%;
+    border: 3px solid rgba(94,242,255,0.22); border-top-color: #5EF2FF;
+    margin-bottom: 16px;
+    -webkit-animation: bspin 0.9s linear infinite; animation: bspin 0.9s linear infinite;
+  }
+  @-webkit-keyframes bspin { to { -webkit-transform: rotate(360deg); } }
+  @keyframes bspin { to { transform: rotate(360deg); } }
+  #boot .t { font-size: 18px; font-weight: 700; letter-spacing: 2px; color: #ffffff; }
+  #boot .s { font-size: 13px; color: rgba(255,255,255,0.62); margin-top: 8px; line-height: 1.5; }
+  #boot .btn {
+    display: none; margin-top: 18px; padding: 10px 24px; border-radius: 999px;
+    border: 1px solid #5EF2FF; background: rgba(94,242,255,0.14); color: #5EF2FF;
+    font-size: 14px; font-weight: 600;
   }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
-<div id="errbox" style="display:none;position:fixed;inset:16px;z-index:99;padding:16px;border-radius:12px;background:rgba(15,18,34,0.96);border:1px solid #ff6b8a;color:#fff;font:13px/1.6 monospace;white-space:pre-wrap;overflow:auto;"></div>
+<div id="boot">
+  <div class="ring"></div>
+  <div class="t">星球碰撞</div>
+  <div class="s" id="bootMsg">正在加载星图…</div>
+  <button class="btn" id="bootBtn" type="button" onclick="location.reload()">重新加载</button>
+</div>
+<div id="errbox" style="display:none;position:fixed;top:16px;right:16px;bottom:16px;left:16px;z-index:99;padding:16px;border-radius:12px;background:rgba(15,18,34,0.96);border:1px solid #ff6b8a;color:#fff;font:13px/1.6 monospace;white-space:pre-wrap;overflow:auto;"></div>
 <script>
+window.__bootOk = false;
+window.__hideBoot = function () {
+  window.__bootOk = true;
+  var b = document.getElementById("boot");
+  if (b && b.parentNode) b.parentNode.removeChild(b);
+  else if (b && b.style) b.style.display = "none";
+};
 window.__showFatal = function (msg) {
+  window.__hideBoot();
   var el = document.getElementById("errbox");
   if (!el) return;
   el.style.display = "block";
@@ -37,6 +71,17 @@ window.__showFatal = function (msg) {
 window.onerror = function (m, src, line, col, err) {
   window.__showFatal((err && err.stack) ? err.stack : (m + " (" + line + ":" + col + ")"));
 };
+window.onunhandledrejection = function (ev) {
+  var r = ev && ev.reason;
+  if (r && r.name === "NotAllowedError") return;
+};
+setTimeout(function () {
+  if (window.__bootOk) return;
+  var m = document.getElementById("bootMsg");
+  var b = document.getElementById("bootBtn");
+  if (m) m.textContent = "资源加载较慢或线路抖动，请点击重试";
+  if (b && b.style) b.style.display = "inline-block";
+}, 8000);
 </script>
 <!-- INLINE_PHYSICS_START --><script>
 // 《星球碰撞》v0.4 统一确定性物理、求解器与每日/无尽引擎（零 Canvas / DOM 依赖）
@@ -1349,7 +1394,106 @@ var ENDLESS_PERKS = [
   { id:"master",  icon:"🧭", title:"精算大师", desc:"此后每层最优解额外 +1 奖励燃料", col:"#5EF2FF" }
 ];
 
-/* ============ 存档 ============ */
+/* ============ 个人档案与三层自动存档（localStorage + Cookie + IndexedDB） ============ */
+
+var COOKIE_KEY = "planet_push_v4_bak";
+var IDB_NAME = "planet_collision_db";
+var IDB_STORE = "kv";
+var _saveBackendLabel = "本地自动存档";
+
+function genProfileId() {
+  var chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  var s = "PL-";
+  for (var i = 0; i < 4; i++) s += chars.charAt(Math.floor(Math.random() * chars.length));
+  return s;
+}
+
+function defaultProgress() {
+  return {
+    v: 2,
+    profile: {
+      id: genProfileId(),
+      name: "星航员",
+      totalMoves: 0,
+      totalWins: 0,
+      totalMerges: 0,
+      updatedAt: 0
+    },
+    unlocked: 1,
+    lastLevelIndex: 0,
+    stars: {},
+    soundMode: "all",
+    tutorial: 0,
+    sandbox: true,
+    combo: { cur: 0, best: 0 },
+    best: {},
+    dailyHistory: {},
+    bestEndless: 0,
+    endlessRun: null,
+    session: null
+  };
+}
+
+function normalizeProgress(o) {
+  var p = defaultProgress();
+  if (!o || typeof o !== "object") return p;
+  if (o.profile && typeof o.profile === "object") {
+    if (typeof o.profile.id === "string" && o.profile.id.length >= 3 && o.profile.id.length <= 16) p.profile.id = o.profile.id;
+    if (typeof o.profile.name === "string" && o.profile.name.trim()) p.profile.name = o.profile.name.trim().slice(0, 12);
+    if (typeof o.profile.totalMoves === "number") p.profile.totalMoves = Math.max(0, o.profile.totalMoves | 0);
+    if (typeof o.profile.totalWins === "number") p.profile.totalWins = Math.max(0, o.profile.totalWins | 0);
+    if (typeof o.profile.totalMerges === "number") p.profile.totalMerges = Math.max(0, o.profile.totalMerges | 0);
+    if (typeof o.profile.updatedAt === "number") p.profile.updatedAt = Math.max(0, o.profile.updatedAt);
+  }
+  if (typeof o.unlocked === "number") {
+    p.unlocked = Math.max(1, Math.min(Math.max(1, LEVELS.length), Math.floor(o.unlocked)));
+  }
+  if (typeof o.lastLevelIndex === "number") {
+    p.lastLevelIndex = Math.max(0, Math.min(Math.max(0, LEVELS.length - 1), Math.floor(o.lastLevelIndex)));
+  }
+  if (o.stars && typeof o.stars === "object") p.stars = o.stars;
+  if (o.soundMode === "all" || o.soundMode === "sfx" || o.soundMode === "mute") p.soundMode = o.soundMode;
+  if (typeof o.tutorial === "number") p.tutorial = o.tutorial;
+  if (typeof o.sandbox === "boolean") p.sandbox = o.sandbox;
+  if (o.combo && typeof o.combo === "object") {
+    p.combo.cur = Math.max(0, o.combo.cur | 0);
+    p.combo.best = Math.max(0, o.combo.best | 0);
+  }
+  if (o.best && typeof o.best === "object") p.best = o.best;
+  if (o.dailyHistory && typeof o.dailyHistory === "object") p.dailyHistory = o.dailyHistory;
+  if (typeof o.bestEndless === "number") p.bestEndless = Math.max(0, o.bestEndless | 0);
+  if (o.endlessRun && typeof o.endlessRun === "object" && typeof o.endlessRun.floor === "number" && o.endlessRun.floor >= 1) {
+    p.endlessRun = {
+      floor: Math.max(1, o.endlessRun.floor | 0),
+      fuel: Math.max(0, o.endlessRun.fuel | 0),
+      maxFuel: Math.max(12, o.endlessRun.maxFuel | 0),
+      floorStartFuel: Math.max(0, (o.endlessRun.floorStartFuel != null ? o.endlessRun.floorStartFuel : o.endlessRun.fuel) | 0),
+      breakers: Math.max(0, o.endlessRun.breakers | 0),
+      parBonusExtra: Math.max(0, o.endlessRun.parBonusExtra | 0),
+      runSeed: (o.endlessRun.runSeed >>> 0) || 1,
+      usedKeys: (o.endlessRun.usedKeys && typeof o.endlessRun.usedKeys === "object") ? o.endlessRun.usedKeys : {},
+      pendingPerk: !!o.endlessRun.pendingPerk,
+      lastGain: o.endlessRun.lastGain | 0,
+      lastWasPar: !!o.endlessRun.lastWasPar,
+      newBest: !!o.endlessRun.newBest
+    };
+  }
+  if (o.session && typeof o.session === "object" && Array.isArray(o.session.grid) && o.session.grid.length > 0) {
+    p.session = o.session;
+  }
+  return p;
+}
+
+function progressScore(p) {
+  if (!p) return 0;
+  var stars = 0, k;
+  if (p.stars) for (k in p.stars) if (p.stars.hasOwnProperty(k)) stars += (p.stars[k] | 0);
+  var dCount = 0;
+  if (p.dailyHistory) for (k in p.dailyHistory) if (p.dailyHistory.hasOwnProperty(k)) dCount++;
+  var hasSess = p.session ? 1 : 0;
+  var hasEnd = p.endlessRun ? p.endlessRun.floor : 0;
+  return stars * 100 + (p.unlocked || 1) * 10 + (p.bestEndless || 0) * 50 + dCount * 80 + hasEnd * 15 + hasSess * 5;
+}
 
 function storageGet(k) {
   try {
@@ -1358,49 +1502,229 @@ function storageGet(k) {
   } catch (e) {}
   return null;
 }
+
 function storageSet(k, v) {
   try {
-    if (typeof wx !== "undefined" && wx.setStorageSync) { wx.setStorageSync(k, v); return; }
-    if (typeof localStorage !== "undefined") localStorage.setItem(k, v);
+    if (typeof wx !== "undefined" && wx.setStorageSync) { wx.setStorageSync(k, v); return true; }
+    if (typeof localStorage !== "undefined") { localStorage.setItem(k, v); return true; }
   } catch (e) {}
+  return false;
+}
+
+function readCookieBackup() {
+  try {
+    if (typeof document === "undefined" || typeof document.cookie !== "string" || !document.cookie) return null;
+    var parts = document.cookie.split(";");
+    for (var i = 0; i < parts.length; i++) {
+      var kv = parts[i].trim();
+      if (kv.indexOf(COOKIE_KEY + "=") === 0) {
+        var val = decodeURIComponent(kv.slice(COOKIE_KEY.length + 1));
+        var c = JSON.parse(val);
+        if (!c || typeof c !== "object") return null;
+        var out = defaultProgress();
+        if (c.id) out.profile.id = c.id;
+        if (c.n) out.profile.name = c.n;
+        if (c.tm) out.profile.totalMoves = c.tm | 0;
+        if (c.tw) out.profile.totalWins = c.tw | 0;
+        if (c.tg) out.profile.totalMerges = c.tg | 0;
+        if (c.ua) out.profile.updatedAt = c.ua;
+        if (c.u) out.unlocked = c.u | 0;
+        if (c.li != null) out.lastLevelIndex = c.li | 0;
+        if (c.s && typeof c.s === "object") out.stars = c.s;
+        if (c.b && typeof c.b === "object") out.best = c.b;
+        if (c.dh && typeof c.dh === "object") out.dailyHistory = c.dh;
+        if (c.be) out.bestEndless = c.be | 0;
+        if (c.sm) out.soundMode = c.sm;
+        if (c.sb != null) out.sandbox = !!c.sb;
+        if (c.cb && typeof c.cb === "object") out.combo = { cur: c.cb.cur | 0, best: c.cb.best | 0 };
+        if (c.er && typeof c.er === "object") out.endlessRun = c.er;
+        return normalizeProgress(out);
+      }
+    }
+  } catch (e) {}
+  return null;
+}
+
+function writeCookieBackup(p) {
+  try {
+    if (typeof document === "undefined" || typeof document.cookie === "undefined") return false;
+    var dhKeys = Object.keys(p.dailyHistory || {}).sort().slice(-14);
+    var dhTrim = {};
+    for (var i = 0; i < dhKeys.length; i++) dhTrim[dhKeys[i]] = p.dailyHistory[dhKeys[i]];
+    var compact = {
+      v: 2,
+      id: p.profile.id,
+      n: p.profile.name,
+      tm: p.profile.totalMoves,
+      tw: p.profile.totalWins,
+      tg: p.profile.totalMerges,
+      ua: p.profile.updatedAt,
+      u: p.unlocked,
+      li: p.lastLevelIndex,
+      s: p.stars,
+      b: p.best,
+      dh: dhTrim,
+      be: p.bestEndless,
+      sm: p.soundMode,
+      sb: p.sandbox ? 1 : 0,
+      cb: p.combo,
+      er: p.endlessRun ? {
+        floor: p.endlessRun.floor, fuel: p.endlessRun.fuel, maxFuel: p.endlessRun.maxFuel,
+        floorStartFuel: p.endlessRun.floorStartFuel, breakers: p.endlessRun.breakers,
+        parBonusExtra: p.endlessRun.parBonusExtra, runSeed: p.endlessRun.runSeed,
+        pendingPerk: p.endlessRun.pendingPerk ? 1 : 0
+      } : null
+    };
+    var enc = encodeURIComponent(JSON.stringify(compact));
+    if (enc.length > 3400) {
+      delete compact.b;
+      enc = encodeURIComponent(JSON.stringify(compact));
+    }
+    if (enc.length <= 3600) {
+      document.cookie = COOKIE_KEY + "=" + enc + "; max-age=31536000; path=/; SameSite=Lax";
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+var _idbDb = null;
+function openIdb(cb) {
+  try {
+    if (_idbDb) { cb(_idbDb); return; }
+    if (typeof indexedDB === "undefined" || !indexedDB.open) return;
+    var req = indexedDB.open(IDB_NAME, 1);
+    req.onupgradeneeded = function (ev) {
+      try {
+        var db = ev.target.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      } catch (e) {}
+    };
+    req.onsuccess = function (ev) {
+      _idbDb = ev.target.result;
+      cb(_idbDb);
+    };
+  } catch (e) {}
+}
+
+function idbWrite(str) {
+  openIdb(function (db) {
+    try {
+      var tx = db.transaction(IDB_STORE, "readwrite");
+      tx.objectStore(IDB_STORE).put(str, SAVE_KEY);
+    } catch (e) {}
+  });
+}
+
+function idbHydrate() {
+  openIdb(function (db) {
+    try {
+      var tx = db.transaction(IDB_STORE, "readonly");
+      var req = tx.objectStore(IDB_STORE).get(SAVE_KEY);
+      req.onsuccess = function () {
+        if (!req.result) return;
+        try {
+          var parsed = (typeof req.result === "string") ? JSON.parse(req.result) : req.result;
+          var cand = normalizeProgress(parsed);
+          var curSc = progressScore(progress), candSc = progressScore(cand);
+          if (candSc > curSc || (candSc === curSc && (cand.profile.updatedAt || 0) > (progress.profile.updatedAt || 0))) {
+            progress = cand;
+            AudioBus.setMode(progress.soundMode);
+            var s = JSON.stringify(progress);
+            storageSet(SAVE_KEY, s);
+            writeCookieBackup(progress);
+            _saveBackendLabel = "三层存档已同步";
+            if (scene === "title" || scene === "menu") draw();
+          }
+        } catch (e) {}
+      };
+    } catch (e) {}
+  });
 }
 
 function loadProgress() {
-  var p = {
-    unlocked: 1, stars: {}, soundMode: "all", tutorial: 0, sandbox: true,
-    combo: { cur: 0, best: 0 }, best: {},
-    dailyHistory: {}, bestEndless: 0
-  };
+  var lsParsed = null;
   var raw = storageGet(SAVE_KEY);
-  if (!raw) return p;
-  try {
-    var o = (typeof raw === "string") ? JSON.parse(raw) : raw;
-    if (o && typeof o.unlocked === "number") {
-      p.unlocked = Math.max(1, Math.min(Math.max(1, LEVELS.length), Math.floor(o.unlocked)));
-    }
-    if (o && o.stars && typeof o.stars === "object") p.stars = o.stars;
-    if (o && (o.soundMode === "all" || o.soundMode === "sfx" || o.soundMode === "mute")) p.soundMode = o.soundMode;
-    if (o && typeof o.tutorial === "number") p.tutorial = o.tutorial;
-    if (o && typeof o.sandbox === "boolean") p.sandbox = o.sandbox;
-    if (o && o.combo && typeof o.combo === "object") {
-      p.combo.cur = o.combo.cur | 0;
-      p.combo.best = o.combo.best | 0;
-    }
-    if (o && o.best && typeof o.best === "object") p.best = o.best;
-    if (o && o.dailyHistory && typeof o.dailyHistory === "object") p.dailyHistory = o.dailyHistory;
-    if (o && typeof o.bestEndless === "number") p.bestEndless = Math.max(0, o.bestEndless | 0);
-  } catch (e) {}
-  return p;
+  if (raw) {
+    try { lsParsed = normalizeProgress((typeof raw === "string") ? JSON.parse(raw) : raw); } catch (e) {}
+  }
+  var ckParsed = readCookieBackup();
+  var chosen = null;
+  if (lsParsed && ckParsed) {
+    chosen = (progressScore(ckParsed) > progressScore(lsParsed)) ? ckParsed : lsParsed;
+  } else {
+    chosen = lsParsed || ckParsed || defaultProgress();
+  }
+  if (!lsParsed && ckParsed) {
+    _saveBackendLabel = "已从备份恢复存档";
+    try { storageSet(SAVE_KEY, JSON.stringify(chosen)); } catch (e) {}
+  } else if (lsParsed) {
+    _saveBackendLabel = "三层本地自动存档";
+  } else {
+    _saveBackendLabel = "新档案 · 自动保存中";
+  }
+  return chosen;
 }
 
-function saveProgress() { storageSet(SAVE_KEY, JSON.stringify(progress)); }
+function saveProgress() {
+  if (!progress.profile) progress.profile = defaultProgress().profile;
+  progress.profile.updatedAt = Date.now();
+  var str = JSON.stringify(progress);
+  var okLs = storageSet(SAVE_KEY, str);
+  var okCk = writeCookieBackup(progress);
+  idbWrite(str);
+  _saveBackendLabel = (okLs && okCk) ? "三层本地自动存档" : (okLs ? "本地自动存档" : (okCk ? "Cookie 兜底存档" : "内存模式"));
+}
+
+function exportSaveCode() {
+  syncSessionToProgress();
+  var slim = {
+    v: 2,
+    profile: progress.profile,
+    unlocked: progress.unlocked,
+    lastLevelIndex: progress.lastLevelIndex,
+    stars: progress.stars,
+    best: progress.best,
+    soundMode: progress.soundMode,
+    tutorial: progress.tutorial,
+    sandbox: progress.sandbox,
+    combo: progress.combo,
+    dailyHistory: progress.dailyHistory,
+    bestEndless: progress.bestEndless,
+    endlessRun: progress.endlessRun
+  };
+  var json = JSON.stringify(slim);
+  var utf8 = unescape(encodeURIComponent(json));
+  return "PL4:" + btoa(utf8);
+}
+
+function importSaveCode(codeStr) {
+  if (!codeStr || typeof codeStr !== "string") return false;
+  var t = codeStr.trim();
+  if (t.indexOf("PL4:") === 0) t = t.slice(4);
+  try {
+    var json = decodeURIComponent(escape(atob(t)));
+    var parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== "object" || (!parsed.stars && !parsed.profile && !parsed.unlocked)) return false;
+    progress = normalizeProgress(parsed);
+    progress.session = null;
+    AudioBus.setMode(progress.soundMode);
+    saveProgress();
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
 function isLevelUnlocked(index) { return progress.sandbox || index < progress.unlocked; }
 
 /* ============ 状态 ============ */
 
 var scene = "title";
+var profileOpen = false;
+var profileToast = null;
 var menuChapter = 0;
-var progress = { unlocked:1, stars:{}, sandbox:true, soundMode:"all", combo:{cur:0,best:0}, best:{}, dailyHistory:{}, bestEndless:0 };
+var progress = defaultProgress();
 
 var st = {
   mode: "campaign", // "campaign" | "daily" | "endless"
@@ -1491,9 +1815,15 @@ var AudioBus = (function () {
     return bytes.buffer;
   }
 
-  function decodeOne(a, key, b64) {
+  var AUDIO_KEYS = [
+    "select", "tap", "tab", "move", "hit", "undo",
+    "merge", "bounce", "flip", "boost", "portal",
+    "shockwave", "shatter", "thaw", "decay", "sticky",
+    "superchain", "win", "fail", "ambient"
+  ];
+
+  function decodeArrayBuffer(a, key, ab) {
     try {
-      var ab = b64ToArrayBuffer(b64);
       var settled = false;
       var onOk = function (decoded) {
         if (settled || !decoded) return;
@@ -1517,13 +1847,33 @@ var AudioBus = (function () {
     } catch (e) {}
   }
 
+  function decodeOne(a, key, b64) {
+    try { decodeArrayBuffer(a, key, b64ToArrayBuffer(b64)); } catch (e) {}
+  }
+
+  function fetchOne(a, key) {
+    try {
+      if (typeof fetch !== "function") return;
+      fetch("audio/" + key + ".mp3")
+        .then(function (r) { return r && r.ok ? r.arrayBuffer() : null; })
+        .then(function (ab) { if (ab) decodeArrayBuffer(a, key, ab); })
+        .catch(function () {});
+    } catch (e) {}
+  }
+
   function decodeBank(a) {
     if (decoding || !a || !a.decodeAudioData) return;
     var bank = (typeof window !== "undefined" && window.AUDIO_BANK) || (typeof globalThis !== "undefined" && globalThis.AUDIO_BANK);
-    if (!bank) return;
     decoding = true;
-    var keys = Object.keys(bank);
-    for (var i = 0; i < keys.length; i++) decodeOne(a, keys[i], bank[keys[i]]);
+    if (bank) {
+      var keys = Object.keys(bank);
+      for (var i = 0; i < keys.length; i++) decodeOne(a, keys[i], bank[keys[i]]);
+    } else if (typeof fetch === "function") {
+      // 线上瘦身版：首屏已渲染完成后后台并行拉取独立 MP3，弱网失败不影响游玩
+      for (var j = 0; j < AUDIO_KEYS.length; j++) fetchOne(a, AUDIO_KEYS[j]);
+    } else {
+      decoding = false;
+    }
   }
 
   function ensure() {
@@ -1790,12 +2140,203 @@ function loadLevel(index) {
   loadLevelObj(L, "campaign", index);
 }
 
+function captureEndlessRun() {
+  if (!endless.active) return null;
+  var uk = {};
+  for (var k in endless.usedKeys) if (endless.usedKeys.hasOwnProperty(k)) uk[k] = true;
+  return {
+    floor: endless.floor,
+    fuel: endless.fuel,
+    maxFuel: endless.maxFuel,
+    floorStartFuel: endless.floorStartFuel,
+    breakers: endless.breakers,
+    parBonusExtra: endless.parBonusExtra,
+    runSeed: endless.runSeed,
+    usedKeys: uk,
+    pendingPerk: !!endless.pendingPerk,
+    lastGain: endless.lastGain,
+    lastWasPar: !!endless.lastWasPar,
+    newBest: !!endless.newBest
+  };
+}
+
+function syncSessionToProgress() {
+  if (!st.level || !st.grid || !st.grid.length) return;
+  if (st.mode === "endless") {
+    if (st.status === "fail") {
+      progress.endlessRun = null;
+      progress.session = null;
+      return;
+    }
+    progress.endlessRun = captureEndlessRun();
+  }
+  if (st.status === "playing" || (st.mode === "endless" && st.status === "win")) {
+    var hTrim = st.history.length > 12 ? st.history.slice(st.history.length - 12) : st.history;
+    var hCopy = [];
+    for (var i = 0; i < hTrim.length; i++) {
+      var hi = hTrim[i];
+      hCopy.push({
+        grid: P.cloneGrid(hi.grid),
+        pads: P.cloneGrid(hi.pads),
+        frozen: P.cloneGrid(hi.frozen),
+        moves: hi.moves,
+        fuel: hi.fuel,
+        breakers: hi.breakers
+      });
+    }
+    progress.session = {
+      mode: st.mode,
+      levelIndex: st.levelIndex,
+      dateKey: st.level.dateKey || (st.mode === "daily" ? P.todayKey() : ""),
+      cols: st.cols,
+      rows: st.rows,
+      grid: P.cloneGrid(st.grid),
+      pads: P.cloneGrid(st.pads),
+      frozen: P.cloneGrid(st.frozen),
+      moves: st.moves,
+      hintUsed: !!st.hintUsed,
+      status: st.status,
+      stars: st.stars,
+      history: hCopy,
+      savedAt: Date.now()
+    };
+  } else {
+    progress.session = null;
+  }
+}
+
+function hasResumableSession() {
+  var s = progress.session;
+  if (!s || !Array.isArray(s.grid) || !s.grid.length) return null;
+  if (s.mode === "campaign") {
+    if (s.status !== "playing") return null;
+    if (typeof s.levelIndex !== "number" || !LEVELS[s.levelIndex]) return null;
+    return s;
+  }
+  if (s.mode === "daily") {
+    if (s.status !== "playing") return null;
+    if (s.dateKey !== P.todayKey()) return null;
+    return s;
+  }
+  if (s.mode === "endless") {
+    if (!progress.endlessRun) return null;
+    if (s.status !== "playing" && s.status !== "win") return null;
+    return s;
+  }
+  return null;
+}
+
+function resumeSavedSession() {
+  var s = hasResumableSession();
+  if (!s) {
+    if (progress.endlessRun) return resumeEndlessRun();
+    startLevel(nextLevelIndex());
+    return false;
+  }
+  if (s.mode === "campaign") {
+    endless.active = false;
+    scene = "game";
+    loadLevelObj(LEVELS[s.levelIndex], "campaign", s.levelIndex);
+  } else if (s.mode === "daily") {
+    var dL = P.getDailyLevel(s.dateKey, DAILY_POOL);
+    if (!dL) { startLevel(nextLevelIndex()); return false; }
+    endless.active = false;
+    scene = "game";
+    loadLevelObj(dL, "daily", -1);
+  } else if (s.mode === "endless") {
+    var er = progress.endlessRun;
+    endless.active = true;
+    endless.floor = er.floor;
+    endless.fuel = er.fuel;
+    endless.maxFuel = er.maxFuel;
+    endless.floorStartFuel = er.floorStartFuel;
+    endless.breakers = er.breakers;
+    endless.parBonusExtra = er.parBonusExtra;
+    endless.runSeed = er.runSeed;
+    endless.usedKeys = {};
+    for (var uk in er.usedKeys) if (er.usedKeys.hasOwnProperty(uk)) endless.usedKeys[uk] = true;
+    endless.pendingPerk = !!er.pendingPerk;
+    endless.lastGain = er.lastGain | 0;
+    endless.lastWasPar = !!er.lastWasPar;
+    endless.newBest = !!er.newBest;
+    // 用同一 runSeed + 前置 usedKeys 构造该层，确保与中断前完全同一盘
+    var usedBefore = {};
+    for (var k2 in endless.usedKeys) if (endless.usedKeys.hasOwnProperty(k2)) usedBefore[k2] = true;
+    var eL = P.buildEndlessFloor(endless.floor, LEVELS, DAILY_POOL, endless.runSeed, {});
+    // 若尺寸匹配已保存的盘面则直接复用该层元数据
+    var dimSaved = { cols: s.cols || s.grid[0].length, rows: s.rows || s.grid.length };
+    var dimBuilt = P.levelDims(eL);
+    if (dimBuilt.cols !== dimSaved.cols || dimBuilt.rows !== dimSaved.rows) {
+      eL = P.buildEndlessFloor(endless.floor, LEVELS, DAILY_POOL, endless.runSeed, usedBefore);
+    }
+    scene = "game";
+    loadLevelObj(eL, "endless", -1);
+  }
+  if (s.grid.length === st.rows && s.grid[0].length === st.cols) {
+    st.grid = P.cloneGrid(s.grid);
+    if (Array.isArray(s.pads) && s.pads.length === st.rows) st.pads = P.cloneGrid(s.pads);
+    if (Array.isArray(s.frozen) && s.frozen.length === st.rows) st.frozen = P.cloneGrid(s.frozen);
+    st.moves = Math.max(0, s.moves | 0);
+    st.hintUsed = !!s.hintUsed;
+    st.status = s.status === "win" ? "win" : "playing";
+    st.stars = s.stars | 0;
+    st.history = Array.isArray(s.history) ? s.history.map(function (h) {
+      return {
+        grid: P.cloneGrid(h.grid), pads: P.cloneGrid(h.pads), frozen: P.cloneGrid(h.frozen),
+        moves: h.moves | 0, fuel: h.fuel | 0, breakers: h.breakers | 0
+      };
+    }) : [];
+    st.introT = 0;
+    if (st.status === "win") { st._winSound = true; overlayT = 1; }
+  }
+  return true;
+}
+
+function resumeEndlessRun() {
+  var er = progress.endlessRun;
+  if (!er) { startEndless(); return false; }
+  if (progress.session && progress.session.mode === "endless") return resumeSavedSession();
+  endless.active = true;
+  endless.floor = er.floor;
+  endless.fuel = er.fuel;
+  endless.maxFuel = er.maxFuel;
+  endless.floorStartFuel = er.floorStartFuel;
+  endless.breakers = er.breakers;
+  endless.parBonusExtra = er.parBonusExtra;
+  endless.runSeed = er.runSeed;
+  endless.usedKeys = {};
+  for (var uk in er.usedKeys) if (er.usedKeys.hasOwnProperty(uk)) endless.usedKeys[uk] = true;
+  endless.pendingPerk = !!er.pendingPerk;
+  endless.lastGain = er.lastGain | 0;
+  endless.lastWasPar = !!er.lastWasPar;
+  endless.newBest = !!er.newBest;
+  scene = "game";
+  loadEndlessFloor();
+  return true;
+}
+
+function continueOrStartEndless() {
+  if (progress.endlessRun) return resumeEndlessRun();
+  startEndless();
+  return true;
+}
+
+function continueOrStartDaily() {
+  var s = hasResumableSession();
+  if (s && s.mode === "daily" && s.dateKey === P.todayKey()) return resumeSavedSession();
+  startDaily();
+  return true;
+}
+
 function startLevel(index) {
   if (index < 0 || index >= LEVELS.length) return;
   if (!isLevelUnlocked(index)) return;
   endless.active = false;
   scene = "game";
   loadLevel(index);
+  progress.lastLevelIndex = index;
+  syncSessionToProgress();
+  saveProgress();
 }
 
 function startDaily(dateKey) {
@@ -1805,6 +2346,8 @@ function startDaily(dateKey) {
   endless.active = false;
   scene = "game";
   loadLevelObj(L, "daily", -1);
+  syncSessionToProgress();
+  saveProgress();
 }
 
 function startEndless(customSeed) {
@@ -1831,18 +2374,24 @@ function loadEndlessFloor() {
   endless.floorStartFuel = endless.fuel;
   endless.pendingPerk = false;
   loadLevelObj(L, "endless", -1);
+  syncSessionToProgress();
+  saveProgress();
 }
 
 function gotoMenu() {
+  if (scene === "game") { syncSessionToProgress(); saveProgress(); }
   if (st.mode === "campaign" && LEVELS[st.levelIndex]) menuChapter = LEVELS[st.levelIndex].chapter || 0;
   endless.active = false;
+  profileOpen = false;
   scene = "menu";
   animQueue = []; anim = null; shake = null;
   effects = []; parts = []; floats = []; screenShake = 0; hitstop = 0;
 }
 
 function gotoTitle() {
+  if (scene === "game") { syncSessionToProgress(); saveProgress(); }
   endless.active = false;
+  profileOpen = false;
   scene = "title";
   animQueue = []; anim = null; shake = null;
   effects = []; parts = []; floats = []; screenShake = 0; hitstop = 0;
@@ -1922,10 +2471,15 @@ function applyPreview() {
 
   if (st.mode === "campaign" && st.levelIndex === 0 && progress.tutorial < 1 && p.totalMerges > 0) {
     progress.tutorial = 1;
-    saveProgress();
+  }
+  if (progress.profile) {
+    progress.profile.totalMoves = (progress.profile.totalMoves || 0) + 1;
+    progress.profile.totalMerges = (progress.profile.totalMerges || 0) + (p.totalMerges || 0);
   }
 
   checkStatus();
+  syncSessionToProgress();
+  saveProgress();
   return true;
 }
 
@@ -1958,6 +2512,8 @@ function useBreakerAt(x, y) {
     st.breakerMode = false;
     st.selected = null; st.preview = null;
     checkStatus();
+    syncSessionToProgress();
+    saveProgress();
     return true;
   }
   st.toast = { msg: "请点击一颗冰封星，或 ÷2 衰变 / 黏滞泥沼格", t: 2.2 };
@@ -2049,6 +2605,8 @@ function checkStatus() {
     if (st.hintUsed && s > 2) s = 2;
     st.stars = s;
 
+    if (progress.profile) progress.profile.totalWins = (progress.profile.totalWins || 0) + 1;
+
     if (st.mode === "campaign") {
       var i = st.levelIndex;
       st._newRecord = false;
@@ -2057,6 +2615,7 @@ function checkStatus() {
       var oldUnlocked = progress.unlocked;
       if (st.stars > (progress.stars[i] || 0)) progress.stars[i] = st.stars;
       if (i + 2 > progress.unlocked) progress.unlocked = Math.min(LEVELS.length, i + 2);
+      progress.lastLevelIndex = Math.min(LEVELS.length - 1, i + 1);
       st._unlockedNew = !progress.sandbox && progress.unlocked > oldUnlocked;
       if (!st._comboCounted) {
         st._comboCounted = true;
@@ -2068,6 +2627,7 @@ function checkStatus() {
           progress.combo.cur = 0; st._comboNow = 0;
         }
       }
+      progress.session = null;
       saveProgress();
     } else if (st.mode === "daily") {
       var dk = L.dateKey || P.todayKey();
@@ -2076,6 +2636,7 @@ function checkStatus() {
       if (!prevRec || st.stars > prevRec.stars || (st.stars === prevRec.stars && st.moves < prevRec.moves)) {
         progress.dailyHistory[dk] = { stars: st.stars, moves: st.moves, par: L.par };
       }
+      progress.session = null;
       saveProgress();
     } else if (st.mode === "endless") {
       var wasPar = st.moves <= L.par;
@@ -2086,9 +2647,10 @@ function checkStatus() {
       endless.newBest = endless.floor > (progress.bestEndless || 0);
       if (endless.floor > (progress.bestEndless || 0)) {
         progress.bestEndless = endless.floor;
-        saveProgress();
       }
       endless.pendingPerk = (endless.floor % 3 === 0);
+      progress.endlessRun = captureEndlessRun();
+      saveProgress();
     }
     return;
   }
@@ -2100,9 +2662,17 @@ function checkStatus() {
   if (outOfFuel || outOfSteps || noMoves) {
     st.status = "fail";
     st._failReason = outOfFuel ? "共享燃料耗尽" : (noMoves && !outOfSteps ? "已无合法移动" : "本关步数耗尽");
-    if (st.mode === "campaign" && !st._comboCounted) {
+    if (st.mode === "endless") {
+      progress.endlessRun = null;
+      progress.session = null;
+      saveProgress();
+    } else if (st.mode === "campaign" && !st._comboCounted) {
       st._comboCounted = true;
       progress.combo.cur = 0;
+      progress.session = null;
+      saveProgress();
+    } else {
+      progress.session = null;
       saveProgress();
     }
   }
@@ -2130,6 +2700,8 @@ function undo() {
   animQueue = []; anim = null; shake = null; screenShake = 0; hitstop = 0;
   rewind = 0.3;
   AudioBus.play("undo");
+  syncSessionToProgress();
+  saveProgress();
   return true;
 }
 
@@ -2142,6 +2714,8 @@ function restart() {
   } else {
     loadLevel(st.levelIndex);
   }
+  syncSessionToProgress();
+  saveProgress();
 }
 
 function solveCurrent(limit, cap) {
@@ -2237,38 +2811,50 @@ function copyShareCard() {
 
 /* ============ 布局（全面兼容安卓微信 XWeb / 高分屏 / 物理像素视口 / 后台恢复） ============ */
 
-function readCssBox() {
+function readViewport() {
   var vv = (typeof window !== "undefined" && window.visualViewport) || null;
-  var rect = (canvas && canvas.getBoundingClientRect) ? canvas.getBoundingClientRect() : null;
-  var rw = (rect && rect.width > 10) ? rect.width
-    : ((vv && vv.width > 10) ? vv.width
-      : (window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 390));
-  var rh = (rect && rect.height > 10) ? rect.height
-    : ((vv && vv.height > 10) ? vv.height
-      : (window.innerHeight || (document.documentElement && document.documentElement.clientHeight) || 760));
-  return { w: Math.max(240, rw), h: Math.max(360, rh) };
+  var de = (typeof document !== "undefined" && document.documentElement) || null;
+  var vw = (vv && vv.width > 10) ? vv.width
+    : ((de && de.clientWidth > 10) ? de.clientWidth
+      : ((typeof window !== "undefined" && window.innerWidth > 10) ? window.innerWidth : 390));
+  var vh = (vv && vv.height > 10) ? vv.height
+    : ((de && de.clientHeight > 10) ? de.clientHeight
+      : ((typeof window !== "undefined" && window.innerHeight > 10) ? window.innerHeight : 760));
+  return { w: Math.max(240, vw), h: Math.max(360, vh) };
 }
 
 function layout() {
-  var dpr = Math.min(window.devicePixelRatio || 1, 3);
-  var box = readCssBox();
-  var cssW = box.w, cssH = box.h;
+  // 限制最高 2x 背板：既保持手机端清晰，又避免 3x/4x 安卓 XWeb 超大画布触发 GPU 黑屏
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var vp = readViewport();
+  var vw = vp.w, vh = vp.h;
+  var isPortrait = vh >= vw;
 
-  // 若安卓 WebView 未按 device-width 缩放而返回物理像素宽（如竖屏 1080×2200），自动归一化逻辑坐标到 ~390 宽
-  var isPortrait = cssH >= cssW;
-  var cw, ch;
-  if (isPortrait && cssW > 540) {
-    cw = 390;
-    ch = Math.max(480, Math.round(cssH * (cw / cssW)));
+  var cssW, cssH, cw, ch;
+  if (isPortrait) {
+    cssW = Math.round(vw);
+    cssH = Math.round(vh);
+    if (vw > 540) {
+      // 安卓 WebView 未按 device-width 缩放返回物理像素宽（如 1080×2200）时，归一化逻辑宽度到 390
+      cw = 390;
+      ch = Math.max(480, Math.round(vh * (cw / vw)));
+    } else {
+      cw = Math.max(280, Math.round(vw));
+      ch = Math.max(420, Math.round(vh));
+    }
   } else {
-    cw = Math.max(280, Math.min(Math.round(cssW), 520));
-    ch = Math.max(420, Math.round(cssH));
+    cssW = Math.max(280, Math.min(Math.round(vw), 520));
+    cssH = Math.max(420, Math.round(vh));
+    cw = cssW;
+    ch = cssH;
   }
+
+  canvas.style.width = cssW + "px";
+  canvas.style.height = cssH + "px";
 
   var targetBufW = Math.max(cw, Math.round(cssW * dpr));
   var targetBufH = Math.max(ch, Math.round(cssH * dpr));
-  // 限制超大分辨率背板防止低端安卓显存暴涨，同时保持精确纵横比
-  var maxSide = 2800;
+  var maxSide = 1920;
   if (targetBufW > maxSide || targetBufH > maxSide) {
     var kMax = maxSide / Math.max(targetBufW, targetBufH);
     targetBufW = Math.round(targetBufW * kMax);
@@ -2277,12 +2863,12 @@ function layout() {
 
   if (canvas.width !== targetBufW) canvas.width = targetBufW;
   if (canvas.height !== targetBufH) canvas.height = targetBufH;
-  if (ctx.setTransform) {
+  if (ctx && ctx.setTransform) {
     ctx.setTransform(canvas.width / cw, 0, 0, canvas.height / ch, 0, 0);
   }
 
   V.w = cw; V.h = ch;
-  V._cssW = Math.round(cssW); V._cssH = Math.round(cssH); V._dpr = dpr;
+  V._vw = Math.round(vw); V._vh = Math.round(vh); V._dpr = dpr;
 
   var headerH = 122, footerH = 96, pad = 18;
   var avail = Math.max(Math.min(cw - pad * 2, ch - headerH - footerH), 180);
@@ -2302,7 +2888,9 @@ function layout() {
   V.hintBtn  = { x: 20 + (bw + 8) * 2, y: by, w: bw, h: bh };
   V.soundBtn = { x: 20 + (bw + 8) * 3, y: by, w: bw, h: bh };
 
-  // 封面页按钮：主按钮 + 每日/无尽双卡 + 选关按钮
+  // 封面页按钮：顶部个人档案条 + 主按钮 + 每日/无尽双卡 + 选关按钮
+  var profW = Math.min(cw - 32, 268);
+  V.profileBtn = { x: Math.round((cw - profW) / 2), y: 16, w: profW, h: 32 };
   var tw = Math.min(cw * 0.78, 300);
   var tx = (cw - tw) / 2;
   V.selectBtn  = { x: tx, y: ch - 84, w: tw, h: 44 };
@@ -2310,6 +2898,16 @@ function layout() {
   V.dailyBtn   = { x: tx, y: V.selectBtn.y - 62, w: halfW, h: 52 };
   V.endlessBtn = { x: tx + halfW + 10, y: V.selectBtn.y - 62, w: tw - halfW - 10, h: 52 };
   V.startBtn   = { x: tx, y: V.dailyBtn.y - 64, w: tw, h: 54 };
+
+  // 个人档案弹窗按钮
+  var mw = Math.min(cw - 28, 336), mh = 408;
+  var mx = Math.round((cw - mw) / 2), my = Math.round((ch - mh) / 2);
+  V.profCard = { x: mx, y: my, w: mw, h: mh };
+  var pbGap = 8, pbW = Math.floor((mw - 32 - pbGap) / 2);
+  V.profRenameBtn = { x: mx + 16, y: my + mh - 144, w: mw - 32, h: 36 };
+  V.profExportBtn = { x: mx + 16, y: my + mh - 98,  w: pbW, h: 36 };
+  V.profImportBtn = { x: mx + 16 + pbW + pbGap, y: my + mh - 98, w: mw - 32 - pbW - pbGap, h: 36 };
+  V.profCloseBtn  = { x: mx + 16, y: my + mh - 50,  w: mw - 32, h: 38 };
 
   V.menuBack = { x: 12, y: 14, w: 36, h: 36 };
   V.sandboxBtn = { x: cw - 122, y: 16, w: 108, h: 32 };
@@ -2867,10 +3465,25 @@ function drawTitle() {
 
   drawBackground();
 
-  var titleY = Math.max(72, Math.round(V.h * 0.10));
+  // 顶部个人档案状态条（点击可查看个人记录、改名、导出/导入跨设备存档码）
+  if (V.profileBtn) {
+    var pr = V.profileBtn;
+    var pname = (progress.profile && progress.profile.name) || "星航员";
+    var pid = (progress.profile && progress.profile.id) || "PL-0000";
+    ctx.save();
+    roundRect(pr.x, pr.y, pr.w, pr.h, pr.h / 2);
+    ctx.fillStyle = "rgba(18,24,48,0.82)"; ctx.fill();
+    ctx.strokeStyle = "rgba(94,242,255,0.34)"; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = "#34D399";
+    ctx.beginPath(); ctx.arc(pr.x + 15, pr.y + pr.h / 2, 3.6, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+    text(pname + " · " + pid + "  |  个人记录 ▸", pr.x + pr.w / 2 + 4, pr.y + pr.h / 2 + 4.5, 11.2, "#E0F7FF", "center", "bold");
+  }
+
+  var titleY = Math.max(82, Math.round(V.h * 0.115));
   var blockTop = titleY + 32;
-  var blockBottom = V.startBtn.y - 54;
-  var heroR = Math.max(24, Math.min(V.w * 0.18, 74, (blockBottom - blockTop) / 2.5));
+  var blockBottom = V.startBtn.y - 56;
+  var heroR = Math.max(22, Math.min(V.w * 0.17, 70, (blockBottom - blockTop) / 2.5));
   var heroY = (blockTop + blockBottom) / 2 + 2;
 
   ctx.save();
@@ -2882,9 +3495,17 @@ function drawTitle() {
   drawHero(V.w / 2, heroY, heroR);
 
   var cleared = countCleared();
+  var sess = hasResumableSession();
   var barY = V.startBtn.y - 30;
-  text(cleared + " / " + LEVELS.length + " 关完成   ★ " + totalStars + " / " + (LEVELS.length * 3),
-       V.w/2, barY - 8, 11.2, DIM, "center");
+  var statusLine = cleared + " / " + LEVELS.length + " 关完成   ★ " + totalStars + " / " + (LEVELS.length * 3);
+  if (sess && sess.mode === "campaign" && sess.moves > 0) {
+    statusLine = "已保留进度 · 第 " + (sess.levelIndex + 1) + " 关（已走 " + sess.moves + " 步）";
+  } else if (sess && sess.mode === "endless" && progress.endlessRun) {
+    statusLine = "已保留进度 · 无尽第 " + progress.endlessRun.floor + " 层（燃料 " + progress.endlessRun.fuel + "）";
+  } else if (sess && sess.mode === "daily" && sess.moves > 0) {
+    statusLine = "已保留进度 · 今日星图（已走 " + sess.moves + " 步）";
+  }
+  text(statusLine, V.w/2, barY - 8, 11.2, (sess && (sess.moves > 0 || sess.mode === "endless")) ? "#6EE7B7" : DIM, "center");
 
   var bwid = Math.min(V.w * 0.62, 240), bx = (V.w - bwid) / 2;
   roundRect(bx, barY, bwid, 6, 3);
@@ -2897,6 +3518,17 @@ function drawTitle() {
     ctx.restore();
   }
 
+  var ctaLabel = "开 始 游 戏";
+  if (sess && sess.mode === "endless" && progress.endlessRun) {
+    ctaLabel = "继续 · 无尽第 " + progress.endlessRun.floor + " 层";
+  } else if (sess && sess.mode === "campaign") {
+    ctaLabel = "继续 · 第 " + (sess.levelIndex + 1) + " 关";
+  } else if (sess && sess.mode === "daily") {
+    ctaLabel = "继续 · 今日星图";
+  } else if (cleared > 0 || (progress.lastLevelIndex || 0) > 0) {
+    ctaLabel = "继续 · 第 " + (nextLevelIndex() + 1) + " 关";
+  }
+
   var pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
   roundRect(V.startBtn.x, V.startBtn.y, V.startBtn.w, V.startBtn.h, V.startBtn.h/2);
   ctx.save();
@@ -2905,24 +3537,88 @@ function drawTitle() {
   sg.addColorStop(0, "#7CF7FF"); sg.addColorStop(1, "#2FD3E8");
   ctx.fillStyle = sg; ctx.fill();
   ctx.restore();
-  text("开 始 游 戏", V.w/2, V.startBtn.y + V.startBtn.h/2 + 7, 19, "#04161C", "center", "bold");
+  text(ctaLabel, V.w/2, V.startBtn.y + V.startBtn.h/2 + 7, 17.5, "#04161C", "center", "bold");
 
   var todayRec = progress.dailyHistory[P.todayKey()];
   var streak = P.calcDailyStreak(progress.dailyHistory);
-  var dailySub = todayRec
-    ? ("今日 ★" + todayRec.stars + " · 连胜" + streak + "天")
-    : (streak > 0 ? ("连胜 " + streak + " 天 · 待挑战") : "今日 5×5/6×6 精题");
+  var dailySub = (sess && sess.mode === "daily" && sess.moves > 0)
+    ? ("进行中 · 已走 " + sess.moves + " 步")
+    : (todayRec
+      ? ("今日 ★" + todayRec.stars + " · 连胜" + streak + "天")
+      : (streak > 0 ? ("连胜 " + streak + " 天 · 待挑战") : "今日 5×5/6×6 精题"));
   drawModeCard(V.dailyBtn, "📅 每日星图", dailySub, FUEL);
 
-  var endSub = progress.bestEndless > 0
-    ? ("最高第 " + progress.bestEndless + " 层 · 扩盘肉鸽")
-    : "4×4→6×6 动态扩盘";
+  var endSub = progress.endlessRun
+    ? ("继续第 " + progress.endlessRun.floor + " 层 · ⛽" + progress.endlessRun.fuel)
+    : (progress.bestEndless > 0
+      ? ("最高第 " + progress.bestEndless + " 层 · 扩盘肉鸽")
+      : "4×4→6×6 动态扩盘");
   drawModeCard(V.endlessBtn, "🌌 无尽星渊", endSub, FLIP_COL);
 
   drawButton(V.selectBtn, "选关 · 8 章 80 关", false, true);
 
-  text("第 6–8 章已含 5×5/6×6 扩盘、冰封/÷2/泥沼与环面穿墙",
-       V.w/2, Math.min(V.selectBtn.y + V.selectBtn.h + 22, V.h - 12), 10.5, "rgba(255,255,255,0.40)", "center");
+  text(_saveBackendLabel + " · 退出重进自动续玩",
+       V.w/2, Math.min(V.selectBtn.y + V.selectBtn.h + 22, V.h - 12), 10.5, "rgba(110,231,183,0.62)", "center");
+}
+
+function drawProfileModal() {
+  var c = V.profCard;
+  if (!c) return;
+  ctx.fillStyle = "rgba(6,7,18,0.84)";
+  ctx.fillRect(0, 0, V.w, V.h);
+
+  ctx.save();
+  roundRect(c.x, c.y, c.w, c.h, 18);
+  ctx.fillStyle = "#10142C"; ctx.fill();
+  ctx.strokeStyle = "rgba(94,242,255,0.45)"; ctx.lineWidth = 1.5; ctx.stroke();
+  ctx.restore();
+
+  var prof = progress.profile || defaultProgress().profile;
+  var totalStars = 0, dailyDays = 0, k;
+  for (k in progress.stars) if (progress.stars.hasOwnProperty(k)) totalStars += (progress.stars[k] | 0);
+  for (k in progress.dailyHistory) if (progress.dailyHistory.hasOwnProperty(k)) dailyDays++;
+  var streak = P.calcDailyStreak(progress.dailyHistory);
+
+  text("个人星图档案", c.x + c.w / 2, c.y + 32, 18, TEXT, "center", "bold");
+  text(prof.name + "  ·  " + prof.id, c.x + c.w / 2, c.y + 54, 13, ACCENT, "center", "bold");
+  text("● " + _saveBackendLabel, c.x + c.w / 2, c.y + 73, 10.5, "#6EE7B7", "center");
+
+  var stats = [
+    { k: "主线通关", v: countCleared() + " / " + LEVELS.length + " 关", col: ACCENT },
+    { k: "累计星数", v: "★ " + totalStars + " / " + (LEVELS.length * 3), col: FUEL },
+    { k: "无尽最高", v: progress.bestEndless > 0 ? ("第 " + progress.bestEndless + " 层") : "未挑战", col: FLIP_COL },
+    { k: "每日打卡", v: dailyDays + " 天 (连胜" + streak + ")", col: "#FDE047" },
+    { k: "三星连击", v: "最高 " + ((progress.combo && progress.combo.best) || 0) + " 连", col: SHOCK_COL },
+    { k: "累计推星", v: (prof.totalMoves || 0) + " 步 / " + (prof.totalMerges || 0) + " 连合", col: "#6EE7B7" }
+  ];
+  var gPad = 16, gGap = 8, cols = 2;
+  var boxW = Math.floor((c.w - gPad * 2 - gGap) / cols), boxH = 44;
+  var gTop = c.y + 88;
+  for (var i = 0; i < stats.length; i++) {
+    var col = i % 2, row = Math.floor(i / 2);
+    var bx = c.x + gPad + col * (boxW + gGap), by = gTop + row * (boxH + 7);
+    roundRect(bx, by, boxW, boxH, 10);
+    ctx.fillStyle = "rgba(255,255,255,0.045)"; ctx.fill();
+    ctx.strokeStyle = "rgba(255,255,255,0.09)"; ctx.lineWidth = 1; ctx.stroke();
+    text(stats[i].k, bx + 10, by + 16, 10, DIM, "left");
+    text(stats[i].v, bx + 10, by + 34, 12.5, stats[i].col, "left", "bold");
+  }
+
+  var sess = hasResumableSession();
+  var resumeTxt = "主线停在第 " + (nextLevelIndex() + 1) + " 关（退出重进不清空）";
+  if (sess && sess.mode === "campaign") resumeTxt = "已保留现场：主线第 " + (sess.levelIndex + 1) + " 关（已走 " + sess.moves + " 步）";
+  else if (sess && sess.mode === "endless" && progress.endlessRun) resumeTxt = "已保留现场：无尽第 " + progress.endlessRun.floor + " 层（燃料 " + progress.endlessRun.fuel + "）";
+  else if (sess && sess.mode === "daily") resumeTxt = "已保留现场：今日每日星图（已走 " + sess.moves + " 步）";
+  text(resumeTxt, c.x + c.w / 2, c.y + c.h - 156, 10.5, "#A7F3D0", "center");
+
+  drawButton(V.profRenameBtn, "修改昵称（当前：" + prof.name + "）", false, true, ACCENT);
+  drawButton(V.profExportBtn, "复制存档码", false, true, FUEL);
+  drawButton(V.profImportBtn, "导入存档码", false, true, FLIP_COL);
+  drawButton(V.profCloseBtn,  "返回首页", true, true);
+
+  if (profileToast && profileToast.t > 0) {
+    text(profileToast.msg, c.x + c.w / 2, c.y + c.h + 20, 12, "#6EE7B7", "center", "bold");
+  }
 }
 
 /* ============ 8 章关卡选择页 ============ */
@@ -2934,10 +3630,15 @@ function countCleared() {
 }
 
 function nextLevelIndex() {
-  for (var i = 0; i < LEVELS.length; i++) {
+  var li = typeof progress.lastLevelIndex === "number" ? progress.lastLevelIndex : 0;
+  if (li >= 0 && li < LEVELS.length && isLevelUnlocked(li) && !progress.stars[li]) return li;
+  for (var i = li; i < LEVELS.length; i++) {
     if (isLevelUnlocked(i) && !progress.stars[i]) return i;
   }
-  return Math.max(0, Math.min(progress.unlocked - 1, LEVELS.length - 1));
+  for (var j = 0; j < li; j++) {
+    if (isLevelUnlocked(j) && !progress.stars[j]) return j;
+  }
+  return Math.max(0, Math.min(li, LEVELS.length - 1));
 }
 
 function drawMenu() {
@@ -3779,10 +4480,10 @@ function drawOverlay() {
 
 function draw() {
   // 安卓微信 XWeb 兜底：若视口延迟变化未触发 resize，或 GPU 重建导致 CTM 归零为 1×，每帧即时自愈满屏
-  var box = readCssBox();
-  var curDpr = Math.min(window.devicePixelRatio || 1, 3);
-  if (Math.abs(Math.round(box.w) - (V._cssW || 0)) > 2 ||
-      Math.abs(Math.round(box.h) - (V._cssH || 0)) > 2 ||
+  var vp = readViewport();
+  var curDpr = Math.min(window.devicePixelRatio || 1, 2);
+  if (Math.abs(Math.round(vp.w) - (V._vw || 0)) > 2 ||
+      Math.abs(Math.round(vp.h) - (V._vh || 0)) > 2 ||
       curDpr !== V._dpr) {
     layout();
   }
@@ -3792,6 +4493,7 @@ function draw() {
   if (scene === "title") drawTitle();
   else if (scene === "menu") drawMenu();
   else drawGame();
+  if (profileOpen) drawProfileModal();
 }
 
 /* ============ 输入 ============ */
@@ -3813,10 +4515,70 @@ function onDown(e) {
   AudioBus.unlock();
   var p = pointerPos(e);
 
+  if (profileOpen) {
+    if (inRect(p.x, p.y, V.profRenameBtn)) {
+      AudioBus.play("tap");
+      if (typeof window !== "undefined" && typeof window.prompt === "function") {
+        var curName = (progress.profile && progress.profile.name) || "星航员";
+        var nextName = window.prompt("输入你的星航员昵称（最多 12 字）：", curName);
+        if (nextName && nextName.trim()) {
+          if (!progress.profile) progress.profile = defaultProgress().profile;
+          progress.profile.name = nextName.trim().slice(0, 12);
+          saveProgress();
+          profileToast = { msg: "昵称已保存：" + progress.profile.name, t: 2.4 };
+        }
+      }
+      return;
+    }
+    if (inRect(p.x, p.y, V.profExportBtn)) {
+      AudioBus.play("tap");
+      var code = exportSaveCode();
+      var copied = false;
+      try {
+        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).catch(function () {});
+          copied = true;
+        }
+      } catch (e) {}
+      if (!copied && typeof window !== "undefined" && typeof window.prompt === "function") {
+        window.prompt("复制下方存档码（换手机/浏览器可导入恢复全部进度）：", code);
+      }
+      profileToast = { msg: "存档码已复制（换设备点「导入存档码」恢复）", t: 3.0 };
+      return;
+    }
+    if (inRect(p.x, p.y, V.profImportBtn)) {
+      AudioBus.play("tap");
+      if (typeof window !== "undefined" && typeof window.prompt === "function") {
+        var rawCode = window.prompt("粘贴之前导出的 PL4:... 存档码：", "");
+        if (rawCode) {
+          if (importSaveCode(rawCode)) {
+            profileToast = { msg: "存档已恢复！已自动写入本机备份", t: 3.0 };
+            AudioBus.play("win");
+          } else {
+            profileToast = { msg: "存档码格式无效，请检查是否复制完整", t: 3.0 };
+            AudioBus.play("hit");
+          }
+        }
+      }
+      return;
+    }
+    if (inRect(p.x, p.y, V.profCloseBtn) || !inRect(p.x, p.y, V.profCard)) {
+      AudioBus.play("tap");
+      profileOpen = false;
+    }
+    return;
+  }
+
   if (scene === "title") {
-    if (inRect(p.x, p.y, V.startBtn))   { AudioBus.play("tap"); startLevel(nextLevelIndex()); return; }
-    if (inRect(p.x, p.y, V.dailyBtn))   { AudioBus.play("tap"); startDaily(); return; }
-    if (inRect(p.x, p.y, V.endlessBtn)) { AudioBus.play("tap"); startEndless(); return; }
+    if (inRect(p.x, p.y, V.profileBtn)) { AudioBus.play("tap"); profileOpen = true; profileToast = null; return; }
+    if (inRect(p.x, p.y, V.startBtn))   {
+      AudioBus.play("tap");
+      if (hasResumableSession()) resumeSavedSession();
+      else startLevel(nextLevelIndex());
+      return;
+    }
+    if (inRect(p.x, p.y, V.dailyBtn))   { AudioBus.play("tap"); continueOrStartDaily(); return; }
+    if (inRect(p.x, p.y, V.endlessBtn)) { AudioBus.play("tap"); continueOrStartEndless(); return; }
     if (inRect(p.x, p.y, V.selectBtn))  { AudioBus.play("tap"); gotoMenu(); return; }
     return;
   }
@@ -3824,9 +4586,15 @@ function onDown(e) {
   if (scene === "menu") {
     if (inRect(p.x, p.y, V.menuBack))       { AudioBus.play("tap"); gotoTitle(); return; }
     if (inRect(p.x, p.y, V.sandboxBtn))     { progress.sandbox = !progress.sandbox; saveProgress(); AudioBus.play("tap"); return; }
-    if (inRect(p.x, p.y, V.continueBtn))    { AudioBus.play("tap"); startLevel(nextLevelIndex()); return; }
-    if (inRect(p.x, p.y, V.menuDailyBtn))   { AudioBus.play("tap"); startDaily(); return; }
-    if (inRect(p.x, p.y, V.menuEndlessBtn)) { AudioBus.play("tap"); startEndless(); return; }
+    if (inRect(p.x, p.y, V.continueBtn))    {
+      AudioBus.play("tap");
+      var ms = hasResumableSession();
+      if (ms && ms.mode === "campaign") resumeSavedSession();
+      else startLevel(nextLevelIndex());
+      return;
+    }
+    if (inRect(p.x, p.y, V.menuDailyBtn))   { AudioBus.play("tap"); continueOrStartDaily(); return; }
+    if (inRect(p.x, p.y, V.menuEndlessBtn)) { AudioBus.play("tap"); continueOrStartEndless(); return; }
     var tabIdx = hitChapterTab(p.x, p.y);
     if (tabIdx >= 0) { if (tabIdx !== menuChapter) { menuChapter = tabIdx; AudioBus.play("tab"); } return; }
     var idx = hitCard(p.x, p.y);
@@ -4146,6 +4914,7 @@ function tick(dt) {
   if (st.introT > 0) st.introT = Math.max(0, st.introT - dt);
   if (st.hint)  { st.hint.t  -= dt; if (st.hint.t  <= 0) st.hint  = null; }
   if (st.toast) { st.toast.t -= dt; if (st.toast.t <= 0) st.toast = null; }
+  if (profileToast) { profileToast.t -= dt; if (profileToast.t <= 0) profileToast = null; }
 
   if (st.status === "win"  && !anim && !st._winSound)  { st._winSound  = true; AudioBus.play("win"); }
   if (st.status === "fail" && !anim && !st._failSound) { st._failSound = true; AudioBus.play("fail"); }
@@ -4154,25 +4923,45 @@ function tick(dt) {
 }
 
 function loop() {
-  tick(1/60);
-  draw();
+  try {
+    tick(1/60);
+    draw();
+  } catch (e) {
+    if (window.__showFatal) window.__showFatal(e && e.stack ? e.stack : String(e));
+    return;
+  }
   requestAnimationFrame(loop);
 }
 
+var _inited = false;
 function init() {
+  if (_inited) return;
+  _inited = true;
   try {
     canvas = document.getElementById("cv");
-    ctx = canvas.getContext("2d");
+    ctx = canvas && canvas.getContext ? canvas.getContext("2d") : null;
+    if (!canvas || !ctx) {
+      if (window.__showFatal) window.__showFatal("浏览器 Canvas 2D 初始化失败");
+      return;
+    }
     if (!P || !LEVELS || !LEVELS.length) {
-      if (window.__showFatal) window.__showFatal("关卡或物理引擎未加载（请完整打开单文件版 index.html）");
+      if (window.__showFatal) window.__showFatal("关卡或物理引擎未加载（请重新刷新页面）");
       return;
     }
     progress = loadProgress();
+    saveProgress();
+    idbHydrate();
     AudioBus.setMode(progress.soundMode);
     layout();
-    loadLevel(0);
+    loadLevel(nextLevelIndex());
     scene = "title";
     draw();
+    if (window.__hideBoot) window.__hideBoot();
+
+    var flushOnExit = function () {
+      if (scene === "game") syncSessionToProgress();
+      saveProgress();
+    };
 
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
@@ -4183,10 +4972,12 @@ function init() {
     window.addEventListener("click", iosUnlock, { passive: true });
     if (typeof document !== "undefined" && document.addEventListener) {
       document.addEventListener("visibilitychange", function () {
-        if (document.hidden) AudioBus.onHide();
+        if (document.hidden) { flushOnExit(); AudioBus.onHide(); }
         else { AudioBus.onShow(); layout(); }
       });
     }
+    window.addEventListener("pagehide", flushOnExit);
+    window.addEventListener("beforeunload", flushOnExit);
     window.addEventListener("resize", layout);
     window.addEventListener("load", layout);
     window.addEventListener("pageshow", layout);
@@ -4203,7 +4994,11 @@ function init() {
   }
 }
 
-init();
+if (typeof document !== "undefined" && document.readyState === "loading" && document.addEventListener) {
+  document.addEventListener("DOMContentLoaded", init);
+} else {
+  init();
+}
 
 if (typeof globalThis !== "undefined") {
   globalThis.__game = {
@@ -4253,7 +5048,13 @@ if (typeof globalThis !== "undefined") {
     draw: draw, drawGame: drawGame, drawTitle: drawTitle, drawMenu: drawMenu, drawOverlay: drawOverlay,
     onDown: onDown, getParts: function () { return parts; },
     layout: layout, nextLevelIndex: nextLevelIndex, tutorialOn: tutorialOn,
-    saveProgress: saveProgress, loadProgress: loadProgress, V: V
+    saveProgress: saveProgress, loadProgress: loadProgress,
+    hasResumableSession: hasResumableSession, resumeSavedSession: resumeSavedSession,
+    continueOrStartEndless: continueOrStartEndless, continueOrStartDaily: continueOrStartDaily,
+    exportSaveCode: exportSaveCode, importSaveCode: importSaveCode,
+    readCookieBackup: readCookieBackup, writeCookieBackup: writeCookieBackup,
+    setProfileOpen: function (v) { profileOpen = !!v; },
+    V: V
   };
 }
 </script>
