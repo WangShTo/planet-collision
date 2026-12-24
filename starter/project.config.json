@@ -1,0 +1,15 @@
+{
+  "description": "星球碰撞 | 关卡制惯性合成微信小游戏（体验版）",
+  "packOptions": {
+    "ignore": []
+  },
+  "setting": {
+    "es6": true,
+    "minified": true,
+    "urlCheck": false
+  },
+  "compileType": "game",
+  "appid": "touristappid",
+  "projectname": "planet-collision",
+  "condition": {}
+}
