@@ -512,14 +512,21 @@ Scene.prototype._layout = function () {
   };
 
   V.stars = [];
-  for (var i = 0; i < 95; i++) {
+  for (var i = 0; i < 42; i++) {
     V.stars.push({
       x: Math.random() * W, y: Math.random() * H,
-      r: 0.35 + Math.random() * 1.25,
+      r: 0.45 + Math.random() * 1.15,
       a: 0.08 + Math.random() * 0.40,
       ph: Math.random() * Math.PI * 2,
       sp: 0.4 + Math.random() * 1.5
     });
+  }
+  if (this.ctx && this.ctx.createLinearGradient) {
+    var bgG = this.ctx.createLinearGradient(0, 0, 0, H);
+    bgG.addColorStop(0, BG_TOP); bgG.addColorStop(1, BG_BOTTOM);
+    V._bgGrad = bgG;
+  } else {
+    V._bgGrad = BG_TOP;
   }
 };
 
@@ -764,7 +771,7 @@ Scene.prototype.useBreakerAt = function (x, y) {
   return false;
 };
 
-Scene.prototype.solveCurrent = function (limit, cap) {
+Scene.prototype.solveCurrent = function (limit, cap, timeBudgetMs) {
   var L = this.currentLevel();
   var maxD = typeof limit === 'number' ? limit : Math.max(0, L.steps - this.st.moves);
   if (phys.isGoalMet(this.st.grid, L)) return [];
@@ -775,11 +782,11 @@ Scene.prototype.solveCurrent = function (limit, cap) {
       return L.sol.slice();
     }
   }
-  return phys.solveState(this.st.grid, this.st.pads, this.st.frozen, L, maxD, cap || 26000);
+  return phys.solveState(this.st.grid, this.st.pads, this.st.frozen, L, maxD, cap || 26000, timeBudgetMs || 0);
 };
 
 Scene.prototype.findHintMove = function () {
-  var seq = this.solveCurrent();
+  var seq = this.solveCurrent(undefined, 9000, 70);
   if (!seq || !seq.length) return null;
   return this.computeMove(seq[0][0], seq[0][1], seq[0][2]);
 };
@@ -1382,15 +1389,13 @@ Scene.prototype._star = function (cx, cy, r, color) {
 
 Scene.prototype._drawBackground = function () {
   var ctx = this.ctx, V = this.V;
-  var g = ctx.createLinearGradient(0, 0, 0, V.h);
-  g.addColorStop(0, BG_TOP); g.addColorStop(1, BG_BOTTOM);
-  ctx.fillStyle = g;
+  ctx.fillStyle = V._bgGrad || BG_TOP;
   ctx.fillRect(0, 0, V.w, V.h);
   for (var i = 0; i < V.stars.length; i++) {
     var s = V.stars[i];
     var a = s.a * (0.55 + 0.45 * Math.sin(this.time * s.sp + s.ph));
-    ctx.fillStyle = 'rgba(150,190,255,' + a.toFixed(3) + ')';
-    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(150,190,255,' + a.toFixed(2) + ')';
+    ctx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
   }
 };
 
@@ -1398,7 +1403,7 @@ Scene.prototype._drawButton = function (r, label, primary, enabled, customCol) {
   var ctx = this.ctx, col = customCol || ACCENT;
   this._roundRect(r.x, r.y, r.w, r.h, r.h / 2);
   if (primary) {
-    ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 18;
+    ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 0;
     var g = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y);
     g.addColorStop(0, customCol ? col : '#7CF7FF');
     g.addColorStop(1, customCol ? col : '#2FD3E8');
@@ -1418,7 +1423,7 @@ Scene.prototype._drawModeCard = function (r, title, sub, col) {
   var ctx = this.ctx;
   this._roundRect(r.x, r.y, r.w, r.h, 13);
   ctx.fillStyle = 'rgba(255,255,255,0.055)'; ctx.fill();
-  ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 10;
+  ctx.save(); ctx.shadowColor = col; ctx.shadowBlur = 0;
   ctx.strokeStyle = col; ctx.lineWidth = 1.4; ctx.stroke(); ctx.restore();
   this._text(title, r.x + r.w / 2, r.y + 21, 13, TEXT, 'center', 'bold');
   this._text(sub, r.x + r.w / 2, r.y + 38, 10, col, 'center', 'normal');
@@ -1430,7 +1435,7 @@ Scene.prototype._drawBoostPad = function (r) {
   this._roundRect(r.x + 2, r.y + 2, r.w - 4, r.h - 4, r.w * 0.16);
   ctx.fillStyle = 'rgba(253,224,71,' + (0.09 + pulse * 0.08).toFixed(3) + ')'; ctx.fill();
   ctx.strokeStyle = 'rgba(253,224,71,' + (0.52 + pulse * 0.35).toFixed(3) + ')';
-  ctx.lineWidth = 1.8; ctx.shadowColor = PAD_COL; ctx.shadowBlur = 10 + pulse * 6; ctx.stroke();
+  ctx.lineWidth = 1.8; ctx.shadowColor = PAD_COL; ctx.shadowBlur = 0; ctx.stroke();
   var fs = r.w * 0.35;
   this._text('×2', r.x + r.w / 2, r.y + r.h / 2 + fs * 0.36, fs, '#FEF08A', 'center', 'bold');
   ctx.restore();
@@ -1443,7 +1448,7 @@ Scene.prototype._drawDecayPad = function (r) {
   ctx.fillStyle = 'rgba(244,63,94,' + (0.11 + pulse * 0.09).toFixed(3) + ')'; ctx.fill();
   if (ctx.setLineDash) ctx.setLineDash([5, 3]);
   ctx.strokeStyle = 'rgba(251,113,133,' + (0.60 + pulse * 0.32).toFixed(3) + ')';
-  ctx.lineWidth = 1.8; ctx.shadowColor = DECAY_COL; ctx.shadowBlur = 10 + pulse * 5; ctx.stroke();
+  ctx.lineWidth = 1.8; ctx.shadowColor = DECAY_COL; ctx.shadowBlur = 0; ctx.stroke();
   if (ctx.setLineDash) ctx.setLineDash([]);
   var fs = r.w * 0.34;
   this._text('÷2', r.x + r.w / 2, r.y + r.h / 2 + fs * 0.36, fs, '#FDA4AF', 'center', 'bold');
@@ -1469,7 +1474,7 @@ Scene.prototype._drawDockReticle = function (r, val, met) {
   var ctx = this.ctx, pulse = 0.5 + 0.5 * Math.sin(this.time * 4.5);
   var col = met ? FUEL : ACCENT, len = r.w * 0.22, m = 2;
   ctx.save();
-  ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.shadowColor = col; ctx.shadowBlur = 10 + pulse * 8;
+  ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.shadowColor = col; ctx.shadowBlur = 0;
   ctx.beginPath();
   ctx.moveTo(r.x + m, r.y + m + len); ctx.lineTo(r.x + m, r.y + m); ctx.lineTo(r.x + m + len, r.y + m);
   ctx.moveTo(r.x + r.w - m - len, r.y + m); ctx.lineTo(r.x + r.w - m, r.y + m); ctx.lineTo(r.x + r.w - m, r.y + m + len);
@@ -1493,7 +1498,7 @@ Scene.prototype._drawFrozenOverlay = function (r) {
   ig.addColorStop(0.5, 'rgba(56,189,248,0.12)');
   ig.addColorStop(1, 'rgba(224,242,254,0.32)');
   ctx.fillStyle = ig; ctx.fill();
-  ctx.shadowColor = ICE_COL; ctx.shadowBlur = 10 + pulse * 5;
+  ctx.shadowColor = ICE_COL; ctx.shadowBlur = 0;
   ctx.strokeStyle = 'rgba(186,230,253,' + (0.72 + pulse * 0.22).toFixed(2) + ')';
   ctx.lineWidth = 2.4; ctx.stroke();
   ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.3;
@@ -1539,7 +1544,7 @@ Scene.prototype._drawCrackRock = function (r) {
   ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = 'rgba(251,146,60,' + (0.55 + pulse * 0.3).toFixed(2) + ')';
   ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = 10 + pulse * 6;
+  ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = 0;
   ctx.strokeStyle = '#FDBA74'; ctx.lineWidth = 2.0; ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(cx - r.w * 0.22, cy - r.h * 0.18);
@@ -1574,11 +1579,11 @@ Scene.prototype._drawPrism = function (r, kind) {
     ctx.beginPath(); ctx.arc(0, 0, r.w * 0.34, Math.PI + 0.2, Math.PI + 1.3); ctx.stroke();
     ctx.restore();
   }
-  ctx.lineCap = 'round'; ctx.shadowColor = colMain; ctx.shadowBlur = 14 + pulse * 6;
+  ctx.lineCap = 'round'; ctx.shadowColor = colMain; ctx.shadowBlur = 0;
   ctx.strokeStyle = isFlip ? 'rgba(232,121,249,0.58)' : 'rgba(94,242,255,0.45)';
   ctx.lineWidth = r.w * 0.14;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
-  ctx.shadowBlur = 8; ctx.strokeStyle = colCore; ctx.lineWidth = r.w * 0.062;
+  ctx.shadowBlur = 0; ctx.strokeStyle = colCore; ctx.lineWidth = r.w * 0.062;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   ctx.shadowBlur = 0; ctx.fillStyle = '#FFFFFF';
   ctx.beginPath(); ctx.arc(x1, y1, r.w * 0.05, 0, Math.PI * 2); ctx.fill();
@@ -1596,7 +1601,7 @@ Scene.prototype._drawPortal = function (r, code) {
   halo.addColorStop(1, 'rgba(0,0,0,0)');
   ctx.fillStyle = halo; ctx.beginPath(); ctx.arc(cx, cy, rad * 1.35, 0, Math.PI * 2); ctx.fill();
   ctx.save(); ctx.translate(cx, cy); ctx.rotate(this.time * (isB ? -2.2 : 2.2));
-  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 12;
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 0;
   for (var i = 0; i < 3; i++) {
     var a0 = i * (Math.PI * 2 / 3);
     ctx.beginPath(); ctx.arc(0, 0, rad, a0, a0 + 1.35); ctx.stroke();
@@ -1606,7 +1611,7 @@ Scene.prototype._drawPortal = function (r, code) {
   ctx.strokeStyle = col2; ctx.lineWidth = 1.7;
   ctx.beginPath(); ctx.arc(0, 0, rad * 0.56, 0, Math.PI * 1.4); ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = col; ctx.shadowBlur = 10;
+  ctx.fillStyle = '#FFFFFF'; ctx.shadowColor = col; ctx.shadowBlur = 0;
   ctx.beginPath(); ctx.arc(cx, cy, rad * 0.18, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 };
@@ -1627,7 +1632,7 @@ Scene.prototype._drawTileAt = function (r, v, scale, offX, offY, isFrozen) {
   var c = tileStyle(v), rad = w * 0.30;
   var hi = mixHex(c.f, '#FFFFFF', 0.46), mid = mixHex(c.f, c.s, 0.22), lo = mixHex(c.f, '#05070F', 0.55);
 
-  ctx.save(); ctx.shadowColor = c.s; ctx.shadowBlur = 16;
+  ctx.save(); ctx.shadowColor = c.s; ctx.shadowBlur = 0;
   this._roundRect(x, y, w, h, rad); ctx.fillStyle = lo; ctx.fill(); ctx.restore();
 
   var sg = ctx.createRadialGradient(x + w * 0.33, y + h * 0.28, w * 0.04, x + w * 0.50, y + h * 0.55, w * 0.86);
@@ -1644,7 +1649,7 @@ Scene.prototype._drawTileAt = function (r, v, scale, offX, offY, isFrozen) {
 
   var dig = String(v).length;
   var fs = w * (dig >= 4 ? 0.30 : dig === 3 ? 0.35 : 0.42);
-  ctx.save(); ctx.shadowColor = c.s; ctx.shadowBlur = 10;
+  ctx.save(); ctx.shadowColor = c.s; ctx.shadowBlur = 0;
   this._text(String(v), x + w / 2, y + h / 2 + fs * 0.36, fs, c.t, 'center', 'bold');
   ctx.restore();
 
@@ -1656,7 +1661,7 @@ Scene.prototype._drawPolylinePath = function (ppth, strokeStyle, glowCol, lineW,
   ctx.save();
   if (dashed && ctx.setLineDash) ctx.setLineDash([7, 7]);
   ctx.lineWidth = lineW || 3; ctx.lineJoin = 'round';
-  ctx.strokeStyle = strokeStyle; ctx.shadowColor = glowCol || strokeStyle; ctx.shadowBlur = 10;
+  ctx.strokeStyle = strokeStyle; ctx.shadowColor = glowCol || strokeStyle; ctx.shadowBlur = 0;
   ctx.beginPath();
   for (var pi = 0; pi < ppth.length; pi++) {
     var prc = this.cellRect(ppth[pi].x, ppth[pi].y);
@@ -1725,7 +1730,7 @@ Scene.prototype._drawTitle = function () {
   var heroR = Math.max(22, Math.min(V.w * 0.17, 70, (blockBottom - blockTop) / 2.5));
   var heroY = (blockTop + blockBottom) / 2 + 2;
 
-  ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 26;
+  ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 0;
   this._text('星球碰撞', V.w / 2, titleY, Math.min(34, V.w * 0.09), TEXT, 'center', 'bold');
   ctx.restore();
   this._text('4×4→6×6 异形环面 · 冰封衰变泥沼 · 每日 & 无尽', V.w / 2, titleY + 21, 10.8, DIM, 'center');
@@ -1744,7 +1749,7 @@ Scene.prototype._drawTitle = function () {
   this._roundRect(bx, barY, bwid, 5.5, 3);
   ctx.fillStyle = 'rgba(255,255,255,0.08)'; ctx.fill();
   if (cleared > 0) {
-    ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+    ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 0;
     this._roundRect(bx, barY, Math.max(6, bwid * cleared / LEVELS.length), 5.5, 3);
     ctx.fillStyle = ACCENT; ctx.fill(); ctx.restore();
   }
@@ -1757,7 +1762,7 @@ Scene.prototype._drawTitle = function () {
 
   var pulse = 0.5 + 0.5 * Math.sin(this.time * 2.6);
   this._roundRect(V.startBtn.x, V.startBtn.y, V.startBtn.w, V.startBtn.h, V.startBtn.h / 2);
-  ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 20 + pulse * 12;
+  ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 0;
   var sg = ctx.createLinearGradient(V.startBtn.x, V.startBtn.y, V.startBtn.x + V.startBtn.w, V.startBtn.y);
   sg.addColorStop(0, '#7CF7FF'); sg.addColorStop(1, '#2FD3E8');
   ctx.fillStyle = sg; ctx.fill(); ctx.restore();
@@ -1835,7 +1840,7 @@ Scene.prototype._drawMenu = function () {
   ctx.moveTo(V.menuBack.x + 21, mcy - 7); ctx.lineTo(V.menuBack.x + 14, mcy); ctx.lineTo(V.menuBack.x + 21, mcy + 7);
   ctx.stroke(); ctx.restore();
 
-  ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 18;
+  ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 0;
   this._text('星球碰撞 · 80 关', V.w / 2, V.menuTitleY, 20, TEXT, 'center', 'bold');
   ctx.restore();
 
@@ -1850,7 +1855,7 @@ Scene.prototype._drawMenu = function () {
     var tr = m.chTabs[ti], active = (ti === this.menuChapter), chCol = CHAPTERS[ti].color;
     this._roundRect(tr.x, tr.y, tr.w, tr.h, 9);
     if (active) {
-      ctx.save(); ctx.shadowColor = chCol; ctx.shadowBlur = 10;
+      ctx.save(); ctx.shadowColor = chCol; ctx.shadowBlur = 0;
       ctx.fillStyle = 'rgba(255,255,255,0.13)'; ctx.fill(); ctx.restore();
       ctx.strokeStyle = chCol; ctx.lineWidth = 1.6; ctx.stroke();
     } else {
@@ -1879,7 +1884,7 @@ Scene.prototype._drawMenu = function () {
         ctx.fillStyle = 'rgba(255,255,255,0.025)'; ctx.fill();
         ctx.strokeStyle = 'rgba(255,255,255,0.07)'; ctx.lineWidth = 1.2; ctx.stroke();
       } else if (cleared) {
-        ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 10;
+        ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 0;
         ctx.fillStyle = 'rgba(255,215,110,0.12)'; ctx.fill(); ctx.restore();
         ctx.strokeStyle = 'rgba(255,215,110,0.78)'; ctx.lineWidth = 1.6; ctx.stroke();
       } else {
@@ -1964,7 +1969,7 @@ Scene.prototype._drawGame = function () {
   this._roundRect(trackX, trackY, trackW, trackH, trackH / 2);
   ctx.fillStyle = 'rgba(255,255,255,0.07)'; ctx.fill();
   if (gp.ratio > 0.001) {
-    ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+    ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 0;
     this._roundRect(trackX, trackY, Math.max(trackH, trackW * Math.min(1, gp.ratio)), trackH, trackH / 2);
     var pg2 = ctx.createLinearGradient(trackX, 0, trackX + trackW, 0);
     pg2.addColorStop(0, '#5EF2FF'); pg2.addColorStop(1, '#A78BFA');
@@ -1972,7 +1977,7 @@ Scene.prototype._drawGame = function () {
   }
 
   var b = V.board;
-  ctx.save(); ctx.shadowColor = L.wrap ? 'rgba(167,139,250,0.28)' : 'rgba(94,242,255,0.13)'; ctx.shadowBlur = 22;
+  ctx.save(); ctx.shadowColor = L.wrap ? 'rgba(167,139,250,0.28)' : 'rgba(94,242,255,0.13)'; ctx.shadowBlur = 0;
   this._roundRect(b.x - 5, b.y - 5, b.size + 10, b.size + 10, 16);
   ctx.fillStyle = BOARD_FILL; ctx.fill(); ctx.restore();
   ctx.save();
@@ -2037,7 +2042,7 @@ Scene.prototype._drawGame = function () {
 
     for (var swi = 0; swi < pv.shockEvents.length; swi++) {
       var swe = pv.shockEvents[swi], swr = this.cellRect(swe.x, swe.y);
-      ctx.save(); ctx.strokeStyle = SHOCK_COL; ctx.lineWidth = 2.2; ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = 10;
+      ctx.save(); ctx.strokeStyle = SHOCK_COL; ctx.lineWidth = 2.2; ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = 0;
       ctx.beginPath(); ctx.arc(swr.x + swr.w / 2, swr.y + swr.h / 2, swr.w * 0.46, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
       for (var kni = 0; kni < swe.knocks.length; kni++) {
         this._drawPolylinePath(swe.knocks[kni].path, 'rgba(251,146,60,0.92)', SHOCK_COL, 2.3, true);
@@ -2103,7 +2108,7 @@ Scene.prototype._drawGame = function () {
     var pulse = 0.5 + 0.5 * Math.sin(this.time * 6);
     ctx.save(); this._roundRect(sr.x - 2, sr.y - 2, sr.w + 4, sr.h + 4, sr.w * 0.16);
     ctx.strokeStyle = 'rgba(255,255,255,' + (0.32 + pulse * 0.5).toFixed(3) + ')';
-    ctx.lineWidth = 2.8; ctx.shadowColor = '#FFFFFF'; ctx.shadowBlur = 10; ctx.stroke(); ctx.restore();
+    ctx.lineWidth = 2.8; ctx.shadowColor = '#FFFFFF'; ctx.shadowBlur = 0; ctx.stroke(); ctx.restore();
   }
 
   for (var ei = 0; ei < this.effects.length; ei++) {
@@ -2149,7 +2154,7 @@ Scene.prototype._drawGame = function () {
   for (var fli = 0; fli < this.floats.length; fli++) {
     var fl = this.floats[fli], fp = fl.t / fl.max;
     var fa = fp < 0.2 ? (fp / 0.2) : (1 - (fp - 0.2) / 0.8);
-    ctx.save(); ctx.globalAlpha = Math.max(0, fa); ctx.shadowColor = fl.col; ctx.shadowBlur = 12;
+    ctx.save(); ctx.globalAlpha = Math.max(0, fa); ctx.shadowColor = fl.col; ctx.shadowBlur = 0;
     this._text(fl.txt, fl.x, fl.y - fp * 34, fl.size, fl.col, 'center', 'bold'); ctx.restore();
   }
 
@@ -2206,7 +2211,7 @@ Scene.prototype._drawHintArrow = function () {
   var pulse = 0.5 + 0.5 * Math.sin(this.time * 5);
   ctx.save(); ctx.globalAlpha = a;
   ctx.strokeStyle = 'rgba(255,215,110,' + (0.55 + pulse * 0.45).toFixed(2) + ')';
-  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.shadowColor = FUEL; ctx.shadowBlur = 14;
+  ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.shadowColor = FUEL; ctx.shadowBlur = 0;
   ctx.beginPath(); ctx.arc(x1, y1, fr.w * 0.44, 0, Math.PI * 2); ctx.stroke();
   ctx.beginPath(); ctx.arc(x2, y2, tr.w * 0.44, 0, Math.PI * 2); ctx.stroke();
   if (hp.length >= 2) {
@@ -2242,7 +2247,13 @@ Scene.prototype._drawIntroCard = function () {
 };
 
 Scene.prototype._drawTutorial = function () {
-  var ctx = this.ctx, V = this.V, st = this.st, recMove = this.findHintMove(), b = V.board;
+  var ctx = this.ctx, V = this.V, st = this.st, b = V.board;
+  var tk = phys.stateKey2D(st.grid, st.pads, st.frozen);
+  if (tk !== this._tutCacheKey) {
+    this._tutCacheKey = tk;
+    this._tutCacheVal = this.findHintMove();
+  }
+  var recMove = this._tutCacheVal;
   function drawCoach(self, msg, sub) {
     var w = Math.min(b.size * 0.92, V.w - 32), h = sub ? 50 : 40;
     var x = (V.w - w) / 2, y = Math.max(V.headerTop + 72, b.y - h - 8);
@@ -2258,7 +2269,7 @@ Scene.prototype._drawTutorial = function () {
     var ph = 0.5 + 0.5 * Math.sin(this.time * 5);
     ctx.save(); this._roundRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, r.w * 0.18);
     ctx.strokeStyle = 'rgba(255,255,255,' + (0.35 + ph * 0.5).toFixed(3) + ')';
-    ctx.lineWidth = 3; ctx.shadowColor = '#FFFFFF'; ctx.shadowBlur = 16; ctx.stroke(); ctx.restore();
+    ctx.lineWidth = 3; ctx.shadowColor = '#FFFFFF'; ctx.shadowBlur = 0; ctx.stroke(); ctx.restore();
     drawCoach(this, st.moves === 0 ? '点住这颗 2 向下滑，对齐底行' : '再推这颗 2 向右滑，一口气连合！');
     return;
   }
@@ -2274,7 +2285,7 @@ Scene.prototype._drawOverlay = function () {
   var win = st.status === 'win', midY = V.h / 2;
 
   if (st.mode === 'endless' && win && this.endless.pendingPerk) {
-    ctx.save(); ctx.shadowColor = FLIP_COL; ctx.shadowBlur = 20;
+    ctx.save(); ctx.shadowColor = FLIP_COL; ctx.shadowBlur = 0;
     this._text('第 ' + this.endless.floor + ' 层突破 · 星渊强化', V.w / 2, midY - 126, 21, FUEL, 'center', 'bold');
     ctx.restore();
     this._text('燃料 +' + this.endless.lastGain + '（当前 ' + this.endless.fuel + '/' + this.endless.maxFuel + '）· 选 1 项带入深层',
@@ -2292,7 +2303,7 @@ Scene.prototype._drawOverlay = function () {
 
   if (st.mode === 'endless') {
     if (win) {
-      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 22;
+      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 0;
       this._text('第 ' + this.endless.floor + ' 层通过', V.w / 2, midY - 114, 28, FUEL, 'center', 'bold');
       ctx.restore();
       this._text('用了 ' + st.moves + ' 步 · 燃料 +' + this.endless.lastGain + ' → ' + this.endless.fuel + '/' + this.endless.maxFuel, V.w / 2, midY - 74, 13, TEXT, 'center');
@@ -2302,7 +2313,7 @@ Scene.prototype._drawOverlay = function () {
       this._drawButton(V.overlayBtn, '进入第 ' + nf + ' 层', true, true);
       this._drawButton(V.overlayShareBtn, '返回首页', false, true);
     } else {
-      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 20;
+      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 0;
       this._text('星渊止步 · 第 ' + this.endless.floor + ' 层', V.w / 2, midY - 110, 25, DANGER, 'center', 'bold');
       ctx.restore();
       this._text(st._failReason + ' · 最高第 ' + Math.max(this.endless.floor, this.progress.bestEndless || 0) + ' 层', V.w / 2, midY - 70, 13, TEXT, 'center');
@@ -2315,7 +2326,7 @@ Scene.prototype._drawOverlay = function () {
 
   if (st.mode === 'daily') {
     if (win) {
-      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 24;
+      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 0;
       this._text('每日星图通关', V.w / 2, midY - 134, 27, FUEL, 'center', 'bold');
       ctx.restore();
       for (var di = 0; di < 3; di++) {
@@ -2340,7 +2351,7 @@ Scene.prototype._drawOverlay = function () {
       this._drawButton(V.overlayShareBtn, '进入无尽星渊', false, true, FLIP_COL);
       this._drawButton(V.overlayBtn2, '返回首页', false, true);
     } else {
-      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 20;
+      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 0;
       this._text(st._failReason || '步数耗尽', V.w / 2, midY - 102, 27, DANGER, 'center', 'bold');
       ctx.restore();
       this._text(phys.goalProgress(st.grid, L).left + ' · ' + phys.goalShortLabel(L), V.w / 2, midY - 62, 13, TEXT, 'center');
@@ -2351,7 +2362,7 @@ Scene.prototype._drawOverlay = function () {
   }
 
   if (win) {
-    ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 24;
+    ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 0;
     this._text('通关', V.w / 2, midY - 128, 34, FUEL, 'center', 'bold');
     ctx.restore();
     for (var i = 0; i < 3; i++) {
@@ -2368,7 +2379,7 @@ Scene.prototype._drawOverlay = function () {
     if (st.hintUsed) badges.push('用了提示 · 最高 2 星');
     else if (st.moves <= L.par) badges.push('最优解');
     if (badges.length) {
-      ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+      ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 0;
       this._text(badges.join('  ·  '), V.w / 2, midY - 14, 12.5, (st._newRecord && !st.hintUsed) ? FUEL : ACCENT, 'center', 'bold');
       ctx.restore();
     }
@@ -2377,7 +2388,7 @@ Scene.prototype._drawOverlay = function () {
     this._drawButton(V.overlayShareBtn, '发给好友挑战', false, true);
     this._drawButton(V.overlayBtn2, '返回关卡列表', false, true);
   } else {
-    ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 20;
+    ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 0;
     this._text(st._failReason || '燃料耗尽', V.w / 2, midY - 108, 28, DANGER, 'center', 'bold');
     ctx.restore();
     var gpF = phys.goalProgress(st.grid, L);

@@ -44,8 +44,8 @@ function createScreen() {
   var W = info.windowWidth;
   var H = info.windowHeight;
 
-  // 像素比封顶到 3：再高对画质没帮助，只会让低端机更热
-  var dpr = Math.min(info.pixelRatio || 2, 3);
+  // 像素比封顶到 2：兼顾清晰度并避免 3x/4x 安卓高分屏背板显存暴涨
+  var dpr = Math.min(info.pixelRatio || 2, 2);
 
   canvas.width = Math.floor(W * dpr);
   canvas.height = Math.floor(H * dpr);

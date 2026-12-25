@@ -42,10 +42,49 @@
     border: 1px solid #5EF2FF; background: rgba(94,242,255,0.14); color: #5EF2FF;
     font-size: 14px; font-weight: 600;
   }
+  #modal {
+    display: none; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 80;
+    background: rgba(6,7,18,0.86); padding: 20px; box-sizing: border-box;
+    -webkit-align-items: center; align-items: center;
+    -webkit-justify-content: center; justify-content: center;
+    touch-action: auto; -webkit-user-select: text; user-select: text;
+  }
+  #modal.show { display: -webkit-flex; display: flex; }
+  #modal .box {
+    width: 100%; max-width: 340px; border-radius: 16px; padding: 18px; box-sizing: border-box;
+    background: #10142C; border: 1px solid rgba(94,242,255,0.42); color: #fff;
+  }
+  #modal .mt { font-size: 16px; font-weight: 700; margin-bottom: 6px; color: #fff; }
+  #modal .md { font-size: 12px; color: rgba(255,255,255,0.65); margin-bottom: 12px; line-height: 1.5; }
+  #modal .mi {
+    width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px;
+    border: 1px solid rgba(94,242,255,0.35); background: rgba(7,9,20,0.92); color: #fff;
+    font-size: 14px; outline: none; -webkit-user-select: text; user-select: text;
+    font-family: inherit; resize: none;
+  }
+  #modal .acts { display: -webkit-flex; display: flex; gap: 10px; margin-top: 14px; }
+  #modal .acts button {
+    -webkit-flex: 1; flex: 1; height: 40px; border-radius: 10px; font-size: 14px; font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.06); color: #fff;
+  }
+  #modal .acts button.ok {
+    border-color: #5EF2FF; background: #5EF2FF; color: #04161C;
+  }
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
+<div id="modal" aria-hidden="true">
+  <div class="box">
+    <div class="mt" id="modalTitle"></div>
+    <div class="md" id="modalDesc"></div>
+    <textarea class="mi" id="modalInput" rows="3" spellcheck="false" autocomplete="off"></textarea>
+    <div class="acts">
+      <button type="button" id="modalCancel">取消</button>
+      <button type="button" class="ok" id="modalOk">确定</button>
+    </div>
+  </div>
+</div>
 <div id="boot">
   <div class="ring"></div>
   <div class="t">星球碰撞</div>
@@ -783,9 +822,10 @@ setTimeout(function () {
     return { wrap: !!L.wrap, shockThreshold: L.shockThreshold || 2 };
   }
 
-  function solveState(grid, pads, frozen, levelOrTarget, maxD, stateCap) {
+  function solveState(grid, pads, frozen, levelOrTarget, maxD, stateCap, timeBudgetMs) {
     // 兼容旧签名 solveState(grid, pads, targetNumber, maxD, stateCap)
     if (typeof frozen === "number" || (frozen && !Array.isArray(frozen))) {
+      timeBudgetMs = stateCap;
       stateCap = maxD;
       maxD = levelOrTarget;
       levelOrTarget = frozen;
@@ -794,6 +834,8 @@ setTimeout(function () {
     var L = (typeof levelOrTarget === "number") ? { target: levelOrTarget } : levelOrTarget;
     var opts = levelOpts(L);
     var cap = stateCap || 60000;
+    var budget = (typeof timeBudgetMs === "number" && timeBudgetMs > 0) ? timeBudgetMs : 0;
+    var tStart = budget ? Date.now() : 0;
     if (isGoalMet(grid, L)) return [];
     if (maxD <= 0) return null;
 
@@ -828,10 +870,13 @@ setTimeout(function () {
                 return seq;
               }
               ng.push(r.nextGrid); np.push(r.nextPads); nf.push(r.nextFrozen); nk.push(k);
+              if (count > cap) return null;
+              if (budget && (count & 255) === 0 && (Date.now() - tStart) > budget) return null;
             }
           }
         }
         if (count > cap) return null;
+        if (budget && (Date.now() - tStart) > budget) return null;
       }
       frG = ng; frP = np; frF = nf; frK = nk;
       if (!frG.length) return null;
@@ -1661,18 +1706,77 @@ function loadProgress() {
   return chosen;
 }
 
-function saveProgress() {
+var _backupTimer = null;
+var _pendingBackupStr = null;
+
+function flushMirrorBackups() {
+  if (_backupTimer) { clearTimeout(_backupTimer); _backupTimer = null; }
+  var str = _pendingBackupStr || JSON.stringify(progress);
+  _pendingBackupStr = null;
+  var okCk = writeCookieBackup(progress);
+  idbWrite(str);
+  return okCk;
+}
+
+function saveProgress(immediate) {
   if (!progress.profile) progress.profile = defaultProgress().profile;
   progress.profile.updatedAt = Date.now();
   var str = JSON.stringify(progress);
   var okLs = storageSet(SAVE_KEY, str);
-  var okCk = writeCookieBackup(progress);
-  idbWrite(str);
-  _saveBackendLabel = (okLs && okCk) ? "三层本地自动存档" : (okLs ? "本地自动存档" : (okCk ? "Cookie 兜底存档" : "内存模式"));
+  _pendingBackupStr = str;
+  if (immediate || typeof setTimeout !== "function") {
+    var okCk = flushMirrorBackups();
+    _saveBackendLabel = (okLs && okCk) ? "三层本地自动存档" : (okLs ? "本地自动存档" : (okCk ? "Cookie 兜底存档" : "内存模式"));
+  } else {
+    if (!_backupTimer) {
+      _backupTimer = setTimeout(function () {
+        _backupTimer = null;
+        flushMirrorBackups();
+      }, 600);
+    }
+    _saveBackendLabel = okLs ? "三层本地自动存档" : "备份存档中";
+  }
+}
+
+function utf8ToB64(str) {
+  var bytes;
+  if (typeof TextEncoder === "function") {
+    bytes = new TextEncoder().encode(str);
+  } else {
+    var enc = encodeURIComponent(str);
+    var arr = [];
+    for (var i = 0; i < enc.length; i++) {
+      if (enc.charAt(i) === "%") {
+        arr.push(parseInt(enc.slice(i + 1, i + 3), 16));
+        i += 2;
+      } else {
+        arr.push(enc.charCodeAt(i));
+      }
+    }
+    bytes = arr;
+  }
+  var bin = "";
+  for (var j = 0; j < bytes.length; j++) bin += String.fromCharCode(bytes[j]);
+  return btoa(bin);
+}
+
+function b64ToUtf8(b64) {
+  var bin = atob(b64);
+  var bytes = new Uint8Array(bin.length);
+  for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  if (typeof TextDecoder === "function") {
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+  var pct = "";
+  for (var j = 0; j < bytes.length; j++) {
+    pct += "%" + ("0" + bytes[j].toString(16)).slice(-2);
+  }
+  return decodeURIComponent(pct);
 }
 
 function exportSaveCode() {
   syncSessionToProgress();
+  saveProgress(true);
   var slim = {
     v: 2,
     profile: progress.profile,
@@ -1688,9 +1792,7 @@ function exportSaveCode() {
     bestEndless: progress.bestEndless,
     endlessRun: progress.endlessRun
   };
-  var json = JSON.stringify(slim);
-  var utf8 = unescape(encodeURIComponent(json));
-  return "PL4:" + btoa(utf8);
+  return "PL4:" + utf8ToB64(JSON.stringify(slim));
 }
 
 function importSaveCode(codeStr) {
@@ -1698,13 +1800,13 @@ function importSaveCode(codeStr) {
   var t = codeStr.trim();
   if (t.indexOf("PL4:") === 0) t = t.slice(4);
   try {
-    var json = decodeURIComponent(escape(atob(t)));
+    var json = b64ToUtf8(t);
     var parsed = JSON.parse(json);
     if (!parsed || typeof parsed !== "object" || (!parsed.stars && !parsed.profile && !parsed.unlocked)) return false;
     progress = normalizeProgress(parsed);
     progress.session = null;
     AudioBus.setMode(progress.soundMode);
-    saveProgress();
+    saveProgress(true);
     return true;
   } catch (e) {
     return false;
@@ -1784,24 +1886,6 @@ var AudioBus = (function () {
   var MERGE_RATIOS  = [1.000, 1.1225, 1.2599, 1.4983, 1.6818, 2.000, 2.2449, 2.5198];
   var BOUNCE_RATIOS = [1.000, 1.0905, 1.1892, 1.3348, 1.4983, 1.6818, 1.8877];
 
-  function makeSubtleIR(a) {
-    try {
-      var sr = a.sampleRate || 44100;
-      var len = Math.floor(sr * 0.95);
-      var buf = a.createBuffer(2, len, sr);
-      for (var ch = 0; ch < 2; ch++) {
-        var data = buf.getChannelData(ch);
-        var lp = 0;
-        for (var i = 0; i < len; i++) {
-          var t = i / len;
-          lp = lp * 0.78 + (Math.random() * 2 - 1) * 0.22;
-          data[i] = lp * Math.pow(1 - t, 2.8) * 0.45;
-        }
-      }
-      return buf;
-    } catch (e) { return null; }
-  }
-
   function b64ToArrayBuffer(b64) {
     var bin = atob(b64);
     var len = bin.length;
@@ -1817,43 +1901,90 @@ var AudioBus = (function () {
     "superchain", "win", "fail", "ambient"
   ];
 
-  function decodeArrayBuffer(a, key, ab) {
+  var decodeQueue = [];
+  var activeDecodes = 0;
+  var MAX_CONCURRENT_DECODE = 2;
+  var htmlFallbackPool = [];
+  var htmlFallbackIdx = 0;
+
+  function pumpDecodeQueue(a, bank) {
+    while (activeDecodes < MAX_CONCURRENT_DECODE && decodeQueue.length > 0) {
+      var key = decodeQueue.shift();
+      activeDecodes++;
+      if (bank && bank[key]) decodeOne(a, key, bank[key], bank);
+      else fetchOne(a, key, bank);
+    }
+  }
+
+  function decodeArrayBuffer(a, key, ab, onFinish) {
+    var done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      if (onFinish) onFinish();
+    }
     try {
       var settled = false;
       var onOk = function (decoded) {
-        if (settled || !decoded) return;
+        if (settled) return;
         settled = true;
-        buffers[key] = decoded;
-        decodedCount++;
-        if (key === "ambient" && unlocked && mode === "all") startAmbient();
-        if (pendingQueue.length) {
-          var now = Date.now();
-          var rest = [];
-          for (var i = 0; i < pendingQueue.length; i++) {
-            var item = pendingQueue[i];
-            if (item.name === key && now - item.ts < 220) playEvent(item.name, item.pr);
-            else if (now - item.ts < 220) rest.push(item);
+        if (decoded) {
+          buffers[key] = decoded;
+          decodedCount++;
+          if (key === "ambient" && unlocked && mode === "all") startAmbient();
+          if (pendingQueue.length) {
+            var now = Date.now();
+            var rest = [];
+            for (var i = 0; i < pendingQueue.length; i++) {
+              var item = pendingQueue[i];
+              if (item.name === key && now - item.ts < 220) playEvent(item.name, item.pr);
+              else if (now - item.ts < 220) rest.push(item);
+            }
+            pendingQueue = rest;
           }
-          pendingQueue = rest;
         }
+        finish();
       };
-      var p = a.decodeAudioData(ab, onOk, function () {});
-      if (p && typeof p.then === "function") p.then(onOk, function () {});
-    } catch (e) {}
+      var onErr = function () {
+        if (settled) return;
+        settled = true;
+        finish();
+      };
+      var p = a.decodeAudioData(ab, onOk, onErr);
+      if (p && typeof p.then === "function") p.then(onOk, onErr);
+    } catch (e) { finish(); }
   }
 
-  function decodeOne(a, key, b64) {
-    try { decodeArrayBuffer(a, key, b64ToArrayBuffer(b64)); } catch (e) {}
+  function decodeOne(a, key, b64, bank) {
+    var done = false;
+    function next() {
+      if (done) return;
+      done = true;
+      activeDecodes = Math.max(0, activeDecodes - 1);
+      pumpDecodeQueue(a, bank);
+    }
+    try { decodeArrayBuffer(a, key, b64ToArrayBuffer(b64), next); }
+    catch (e) { next(); }
   }
 
-  function fetchOne(a, key) {
+  function fetchOne(a, key, bank) {
+    var done = false;
+    function next() {
+      if (done) return;
+      done = true;
+      activeDecodes = Math.max(0, activeDecodes - 1);
+      pumpDecodeQueue(a, bank);
+    }
     try {
-      if (typeof fetch !== "function") return;
+      if (typeof fetch !== "function") { next(); return; }
       fetch("audio/" + key + ".mp3")
         .then(function (r) { return r && r.ok ? r.arrayBuffer() : null; })
-        .then(function (ab) { if (ab) decodeArrayBuffer(a, key, ab); })
-        .catch(function () {});
-    } catch (e) {}
+        .then(function (ab) {
+          if (ab) decodeArrayBuffer(a, key, ab, next);
+          else next();
+        })
+        .catch(function () { next(); });
+    } catch (e) { next(); }
   }
 
   function decodeBank(a) {
@@ -1861,11 +1992,12 @@ var AudioBus = (function () {
     var bank = (typeof window !== "undefined" && window.AUDIO_BANK) || (typeof globalThis !== "undefined" && globalThis.AUDIO_BANK);
     decoding = true;
     if (bank) {
-      var keys = Object.keys(bank);
-      for (var i = 0; i < keys.length; i++) decodeOne(a, keys[i], bank[keys[i]]);
+      decodeQueue = Object.keys(bank);
+      pumpDecodeQueue(a, bank);
     } else if (typeof fetch === "function") {
-      // 线上瘦身版：首屏已渲染完成后后台并行拉取独立 MP3，弱网失败不影响游玩
-      for (var j = 0; j < AUDIO_KEYS.length; j++) fetchOne(a, AUDIO_KEYS[j]);
+      // 线上瘦身版：限流队列（并发上限 2），避免安卓媒体解码池 OOM 闪退
+      decodeQueue = AUDIO_KEYS.slice();
+      pumpDecodeQueue(a, null);
     } else {
       decoding = false;
     }
@@ -1903,17 +2035,11 @@ var AudioBus = (function () {
       master.connect(actx.destination);
 
       dryBus = actx.createGain();
-      dryBus.gain.setValueAtTime(0.92, actx.currentTime);
+      dryBus.gain.setValueAtTime(0.95, actx.currentTime);
       dryBus.connect(outNode);
 
-      wetBus = actx.createGain();
-      wetBus.gain.setValueAtTime(0.26, actx.currentTime);
-      if (actx.createConvolver) {
-        var conv = actx.createConvolver();
-        var ir = makeSubtleIR(actx);
-        if (ir) { conv.buffer = ir; wetBus.connect(conv); conv.connect(outNode); }
-        else wetBus.connect(outNode);
-      } else wetBus.connect(outNode);
+      // 移除移动端高 CPU 的 ConvolverNode 实时卷积混响，避免安卓 XWeb 音频线程过载
+      wetBus = null;
 
       decodeBank(actx);
     } catch (e) { actx = null; }
@@ -1968,7 +2094,14 @@ var AudioBus = (function () {
       if (typeof Audio === "undefined") return false;
       var bank = (typeof window !== "undefined" && window.AUDIO_BANK);
       var srcUrl = bank && bank[key] ? ("data:audio/mpeg;base64," + bank[key]) : ("audio/" + key + ".mp3");
-      var el = new Audio(srcUrl);
+      var el = htmlFallbackPool[htmlFallbackIdx];
+      if (!el) {
+        el = new Audio();
+        htmlFallbackPool[htmlFallbackIdx] = el;
+      }
+      htmlFallbackIdx = (htmlFallbackIdx + 1) % 2;
+      try { el.pause(); } catch (e2) {}
+      el.src = srcUrl;
       el.volume = Math.max(0, Math.min(1, vol != null ? vol : 0.65));
       if (rate && rate !== 1) { el.preservesPitch = false; el.playbackRate = rate; }
       var pr = el.play();
@@ -2166,7 +2299,7 @@ function syncSessionToProgress() {
     progress.endlessRun = captureEndlessRun();
   }
   if (st.status === "playing" || (st.mode === "endless" && st.status === "win")) {
-    var hTrim = st.history.length > 12 ? st.history.slice(st.history.length - 12) : st.history;
+    var hTrim = st.history.length > 8 ? st.history.slice(st.history.length - 8) : st.history;
     var hCopy = [];
     for (var i = 0; i < hTrim.length; i++) {
       var hi = hTrim[i];
@@ -2583,7 +2716,7 @@ function drawFloats() {
     ctx.save();
     ctx.globalAlpha = Math.max(0, a);
     ctx.shadowColor = f.col;
-    ctx.shadowBlur = 12;
+    ctx.shadowBlur = LOW_GPU ? 0 : (12);
     text(f.txt, f.x, f.y - p * 36, f.size, f.col, "center", "bold");
     ctx.restore();
   }
@@ -2623,7 +2756,7 @@ function checkStatus() {
         }
       }
       progress.session = null;
-      saveProgress();
+      saveProgress(true);
     } else if (st.mode === "daily") {
       var dk = L.dateKey || P.todayKey();
       var prevRec = progress.dailyHistory[dk];
@@ -2632,7 +2765,7 @@ function checkStatus() {
         progress.dailyHistory[dk] = { stars: st.stars, moves: st.moves, par: L.par };
       }
       progress.session = null;
-      saveProgress();
+      saveProgress(true);
     } else if (st.mode === "endless") {
       var wasPar = st.moves <= L.par;
       var gain = L.par + 1 + (wasPar ? (2 + endless.parBonusExtra) : 0) + (L.extraFuelBonus || 0);
@@ -2645,7 +2778,7 @@ function checkStatus() {
       }
       endless.pendingPerk = (endless.floor % 3 === 0);
       progress.endlessRun = captureEndlessRun();
-      saveProgress();
+      saveProgress(true);
     }
     return;
   }
@@ -2660,15 +2793,15 @@ function checkStatus() {
     if (st.mode === "endless") {
       progress.endlessRun = null;
       progress.session = null;
-      saveProgress();
+      saveProgress(true);
     } else if (st.mode === "campaign" && !st._comboCounted) {
       st._comboCounted = true;
       progress.combo.cur = 0;
       progress.session = null;
-      saveProgress();
+      saveProgress(true);
     } else {
       progress.session = null;
-      saveProgress();
+      saveProgress(true);
     }
   }
 }
@@ -2713,7 +2846,7 @@ function restart() {
   saveProgress();
 }
 
-function solveCurrent(limit, cap) {
+function solveCurrent(limit, cap, timeBudgetMs) {
   var L = currentLevel();
   var maxD = typeof limit === "number" ? limit : Math.max(0, L.steps - st.moves);
   var stateCap = cap || 26000;
@@ -2726,11 +2859,12 @@ function solveCurrent(limit, cap) {
       return L.sol.slice();
     }
   }
-  return P.solveState(st.grid, st.pads, st.frozen, L, maxD, stateCap);
+  return P.solveState(st.grid, st.pads, st.frozen, L, maxD, stateCap, timeBudgetMs || 0);
 }
 
 function findHintMove() {
-  var seq = solveCurrent();
+  // 移动端主线程防假死：最多搜 9000 状态 + 70ms 硬超时熔断
+  var seq = solveCurrent(undefined, 9000, 70);
   if (!seq || !seq.length) return null;
   var mv = seq[0];
   return computeMove(mv[0], mv[1], mv[2]);
@@ -2818,9 +2952,26 @@ function readViewport() {
   return { w: Math.max(240, vw), h: Math.max(360, vh) };
 }
 
+function isMobileGpu() {
+  var ua = (typeof navigator !== "undefined" && navigator.userAgent) ? navigator.userAgent : "";
+  if (/Android|MicroMessenger|Mobile|iPhone|iPad|iPod|HarmonyOS|WebView/i.test(ua)) return true;
+  if (typeof window !== "undefined" && window.innerWidth > 0 && window.innerWidth <= 540) return true;
+  return false;
+}
+
+function setGlow(col, blur) {
+  if (LOW_GPU) return;
+  ctx.shadowColor = col;
+  ctx.shadowBlur = LOW_GPU ? 0 : (blur);
+}
+
+var LOW_GPU = isMobileGpu();
+
 function layout() {
-  // 限制最高 2x 背板：既保持手机端清晰，又避免 3x/4x 安卓 XWeb 超大画布触发 GPU 黑屏
-  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  LOW_GPU = isMobileGpu();
+  // 移动端封顶 1.5x / 1280px：显存占用比 3x 降 75%，彻底杜绝安卓微信 XWeb GPU 闪退
+  var maxDpr = LOW_GPU ? 1.5 : 2;
+  var dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
   var vp = readViewport();
   var vw = vp.w, vh = vp.h;
   var isPortrait = vh >= vw;
@@ -2849,7 +3000,7 @@ function layout() {
 
   var targetBufW = Math.max(cw, Math.round(cssW * dpr));
   var targetBufH = Math.max(ch, Math.round(cssH * dpr));
-  var maxSide = 1920;
+  var maxSide = LOW_GPU ? 1280 : 1920;
   if (targetBufW > maxSide || targetBufH > maxSide) {
     var kMax = maxSide / Math.max(targetBufW, targetBufH);
     targetBufW = Math.round(targetBufW * kMax);
@@ -2864,6 +3015,14 @@ function layout() {
 
   V.w = cw; V.h = ch;
   V._vw = Math.round(vw); V._vh = Math.round(vh); V._dpr = dpr;
+  if (ctx && ctx.createLinearGradient) {
+    var bgG = ctx.createLinearGradient(0, 0, 0, ch);
+    bgG.addColorStop(0, BG_TOP);
+    bgG.addColorStop(1, BG_BOTTOM);
+    V._bgGrad = bgG;
+  } else {
+    V._bgGrad = BG_TOP;
+  }
 
   var headerH = 122, footerH = 96, pad = 18;
   var avail = Math.max(Math.min(cw - pad * 2, ch - headerH - footerH), 180);
@@ -3061,19 +3220,15 @@ function star(cx, cy, r, color) {
 }
 
 function drawBackground() {
-  var g = ctx.createLinearGradient(0, 0, 0, V.h);
-  g.addColorStop(0, BG_TOP);
-  g.addColorStop(1, BG_BOTTOM);
-  ctx.fillStyle = g;
+  ctx.fillStyle = V._bgGrad || BG_TOP;
   ctx.fillRect(0, 0, V.w, V.h);
 
-  for (var i = 0; i < V.stars.length; i++) {
+  var maxStars = LOW_GPU ? Math.min(42, V.stars.length) : V.stars.length;
+  for (var i = 0; i < maxStars; i++) {
     var s = V.stars[i];
     var a = s.a * (0.55 + 0.45 * Math.sin(time * s.sp + s.ph));
-    ctx.fillStyle = "rgba(150,190,255," + a.toFixed(3) + ")";
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, s.r, 0, Math.PI*2);
-    ctx.fill();
+    ctx.fillStyle = "rgba(150,190,255," + a.toFixed(2) + ")";
+    ctx.fillRect(s.x - s.r, s.y - s.r, s.r * 2, s.r * 2);
   }
 }
 
@@ -3087,7 +3242,7 @@ function drawBoostPad(r) {
   ctx.strokeStyle = "rgba(253,224,71," + (0.52 + pulse * 0.35).toFixed(3) + ")";
   ctx.lineWidth = 1.8;
   ctx.shadowColor = PAD_COL;
-  ctx.shadowBlur = 10 + pulse * 6;
+  ctx.shadowBlur = LOW_GPU ? 0 : (10 + pulse * 6);
   ctx.stroke();
   var fs = r.w * 0.35;
   text("×2", r.x + r.w/2, r.y + r.h/2 + fs*0.36, fs, "#FEF08A", "center", "bold");
@@ -3105,7 +3260,7 @@ function drawDecayPad(r) {
   ctx.strokeStyle = "rgba(251,113,133," + (0.60 + pulse * 0.32).toFixed(3) + ")";
   ctx.lineWidth = 1.8;
   ctx.shadowColor = DECAY_COL;
-  ctx.shadowBlur = 10 + pulse * 5;
+  ctx.shadowBlur = LOW_GPU ? 0 : (10 + pulse * 5);
   ctx.stroke();
   ctx.setLineDash([]);
   var fs = r.w * 0.34;
@@ -3146,7 +3301,7 @@ function drawDockReticle(r, val, met) {
   ctx.strokeStyle = col;
   ctx.lineWidth = 2.4;
   ctx.shadowColor = col;
-  ctx.shadowBlur = 10 + pulse * 8;
+  ctx.shadowBlur = LOW_GPU ? 0 : (10 + pulse * 8);
 
   // 四角准星括号
   ctx.beginPath();
@@ -3181,7 +3336,7 @@ function drawFrozenOverlay(r) {
   ctx.fill();
 
   ctx.shadowColor = ICE_COL;
-  ctx.shadowBlur = 10 + pulse * 5;
+  ctx.shadowBlur = LOW_GPU ? 0 : (10 + pulse * 5);
   ctx.strokeStyle = "rgba(186,230,253," + (0.72 + pulse * 0.22).toFixed(2) + ")";
   ctx.lineWidth = 2.4;
   ctx.stroke();
@@ -3238,7 +3393,7 @@ function drawCrackRock(r) {
   ctx.fillStyle = g; ctx.fill();
   ctx.strokeStyle = "rgba(251,146,60," + (0.55 + pulse * 0.3).toFixed(2) + ")";
   ctx.lineWidth = 1.6; ctx.stroke();
-  ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = 10 + pulse * 6;
+  ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = LOW_GPU ? 0 : (10 + pulse * 6);
   ctx.strokeStyle = "#FDBA74"; ctx.lineWidth = 2.0; ctx.lineCap = "round";
   ctx.beginPath();
   ctx.moveTo(cx - r.w*0.22, cy - r.h*0.18);
@@ -3281,12 +3436,12 @@ function drawPrism(r, kind) {
     ctx.restore();
   }
 
-  ctx.lineCap = "round"; ctx.shadowColor = colMain; ctx.shadowBlur = 14 + pulse * 6;
+  ctx.lineCap = "round"; ctx.shadowColor = colMain; ctx.shadowBlur = LOW_GPU ? 0 : (14 + pulse * 6);
   ctx.strokeStyle = isFlip ? "rgba(232,121,249,0.58)" : "rgba(94,242,255,0.45)";
   ctx.lineWidth = r.w * 0.14;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 
-  ctx.shadowBlur = 8; ctx.strokeStyle = colCore; ctx.lineWidth = r.w * 0.062;
+  ctx.shadowBlur = LOW_GPU ? 0 : (8); ctx.strokeStyle = colCore; ctx.lineWidth = r.w * 0.062;
   ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
 
   ctx.shadowBlur = 0; ctx.fillStyle = "#FFFFFF";
@@ -3311,7 +3466,7 @@ function drawPortal(r, code) {
 
   ctx.save();
   ctx.translate(cx, cy); ctx.rotate(time * (isB ? -2.2 : 2.2));
-  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = 12;
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.shadowColor = col; ctx.shadowBlur = LOW_GPU ? 0 : (12);
   for (var i = 0; i < 3; i++) {
     var a0 = i * (Math.PI * 2 / 3);
     ctx.beginPath(); ctx.arc(0, 0, rad, a0, a0 + 1.35); ctx.stroke();
@@ -3324,7 +3479,7 @@ function drawPortal(r, code) {
   ctx.beginPath(); ctx.arc(0, 0, rad * 0.56, 0, Math.PI * 1.4); ctx.stroke();
   ctx.restore();
 
-  ctx.fillStyle = "#FFFFFF"; ctx.shadowColor = col; ctx.shadowBlur = 10;
+  ctx.fillStyle = "#FFFFFF"; ctx.shadowColor = col; ctx.shadowBlur = LOW_GPU ? 0 : (10);
   ctx.beginPath(); ctx.arc(cx, cy, rad * 0.18, 0, Math.PI*2); ctx.fill();
   ctx.restore();
 }
@@ -3357,7 +3512,7 @@ function drawTileAt(r, v, scale, offX, offY, isFrozen) {
   var lo  = mixHex(c.f, "#05070F", 0.55);
 
   ctx.save();
-  ctx.shadowColor = c.s; ctx.shadowBlur = 16;
+  ctx.shadowColor = c.s; ctx.shadowBlur = LOW_GPU ? 0 : (16);
   roundRect(x, y, w, h, rad);
   ctx.fillStyle = lo; ctx.fill();
   ctx.restore();
@@ -3384,7 +3539,7 @@ function drawTileAt(r, v, scale, offX, offY, isFrozen) {
   var dig = String(v).length;
   var fs = w * (dig >= 4 ? 0.30 : dig === 3 ? 0.35 : 0.42);
   ctx.save();
-  ctx.shadowColor = c.s; ctx.shadowBlur = 10;
+  ctx.shadowColor = c.s; ctx.shadowBlur = LOW_GPU ? 0 : (10);
   text(String(v), x + w/2, y + h/2 + fs*0.36, fs, c.t, "center", "bold");
   ctx.restore();
 
@@ -3446,7 +3601,7 @@ function drawModeCard(r, title, sub, col) {
   ctx.fillStyle = "rgba(255,255,255,0.055)";
   ctx.fill();
   ctx.save();
-  ctx.shadowColor = col; ctx.shadowBlur = 12;
+  ctx.shadowColor = col; ctx.shadowBlur = LOW_GPU ? 0 : (12);
   ctx.strokeStyle = col; ctx.lineWidth = 1.4;
   ctx.stroke();
   ctx.restore();
@@ -3482,7 +3637,7 @@ function drawTitle() {
   var heroY = (blockTop + blockBottom) / 2 + 2;
 
   ctx.save();
-  ctx.shadowColor = ACCENT; ctx.shadowBlur = 28;
+  ctx.shadowColor = ACCENT; ctx.shadowBlur = LOW_GPU ? 0 : (28);
   text("星球碰撞", V.w/2, titleY, Math.min(36, V.w * 0.095), TEXT, "center", "bold");
   ctx.restore();
   text("4×4→6×6 异形环面 · 冰封衰变泥沼 · 每日 & 无尽", V.w/2, titleY + 22, 11.2, DIM, "center");
@@ -3507,7 +3662,7 @@ function drawTitle() {
   ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fill();
   if (cleared > 0) {
     ctx.save();
-    ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+    ctx.shadowColor = ACCENT; ctx.shadowBlur = LOW_GPU ? 0 : (10);
     roundRect(bx, barY, Math.max(6, bwid * cleared / LEVELS.length), 6, 3);
     ctx.fillStyle = ACCENT; ctx.fill();
     ctx.restore();
@@ -3527,7 +3682,7 @@ function drawTitle() {
   var pulse = 0.5 + 0.5 * Math.sin(time * 2.6);
   roundRect(V.startBtn.x, V.startBtn.y, V.startBtn.w, V.startBtn.h, V.startBtn.h/2);
   ctx.save();
-  ctx.shadowColor = ACCENT; ctx.shadowBlur = 20 + pulse * 12;
+  ctx.shadowColor = ACCENT; ctx.shadowBlur = LOW_GPU ? 0 : (20 + pulse * 12);
   var sg = ctx.createLinearGradient(V.startBtn.x, V.startBtn.y, V.startBtn.x + V.startBtn.w, V.startBtn.y);
   sg.addColorStop(0, "#7CF7FF"); sg.addColorStop(1, "#2FD3E8");
   ctx.fillStyle = sg; ctx.fill();
@@ -3666,7 +3821,7 @@ function drawMenu() {
        progress.sandbox ? "#6EE7B7" : DIM, "center", "bold");
 
   ctx.save();
-  ctx.shadowColor = ACCENT; ctx.shadowBlur = 20;
+  ctx.shadowColor = ACCENT; ctx.shadowBlur = LOW_GPU ? 0 : (20);
   text("星球碰撞 · 80 关", V.w/2, 43, 21, TEXT, "center", "bold");
   ctx.restore();
   text("第 6–8 章开启 5×5 / 6×6 扩盘、新目标与阻碍机关", V.w/2, 64, 10.8, DIM, "center");
@@ -3685,7 +3840,7 @@ function drawMenu() {
     roundRect(tr.x, tr.y, tr.w, tr.h, 10);
     if (active) {
       ctx.save();
-      ctx.shadowColor = chCol; ctx.shadowBlur = 12;
+      ctx.shadowColor = chCol; ctx.shadowBlur = LOW_GPU ? 0 : (12);
       ctx.fillStyle = "rgba(255,255,255,0.13)"; ctx.fill();
       ctx.restore();
       ctx.strokeStyle = chCol; ctx.lineWidth = 1.8; ctx.stroke();
@@ -3720,7 +3875,7 @@ function drawMenu() {
         ctx.fillStyle = "rgba(255,255,255,0.025)"; ctx.fill();
         ctx.strokeStyle = "rgba(255,255,255,0.07)"; ctx.lineWidth = 1.2; ctx.stroke();
       } else if (cleared) {
-        ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 12;
+        ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = LOW_GPU ? 0 : (12);
         ctx.fillStyle = "rgba(255,215,110,0.12)"; ctx.fill(); ctx.restore();
         ctx.strokeStyle = "rgba(255,215,110,0.78)"; ctx.lineWidth = 1.6; ctx.stroke();
       } else {
@@ -3771,7 +3926,7 @@ function drawButton(r, label, primary, enabled, customCol) {
   var col = customCol || ACCENT;
   if (primary) {
     ctx.save();
-    ctx.shadowColor = col; ctx.shadowBlur = 18;
+    ctx.shadowColor = col; ctx.shadowBlur = LOW_GPU ? 0 : (18);
     var g = ctx.createLinearGradient(r.x, r.y, r.x + r.w, r.y);
     g.addColorStop(0, customCol ? col : "#7CF7FF");
     g.addColorStop(1, customCol ? col : "#2FD3E8");
@@ -3795,7 +3950,7 @@ function drawPolylinePath(ppth, strokeStyle, glowCol, lineW, dashed) {
   ctx.lineJoin = "round";
   ctx.strokeStyle = strokeStyle;
   ctx.shadowColor = glowCol || strokeStyle;
-  ctx.shadowBlur = 10;
+  ctx.shadowBlur = LOW_GPU ? 0 : (10);
   ctx.beginPath();
   for (var pi = 0; pi < ppth.length; pi++) {
     var prc = cellRect(ppth[pi].x, ppth[pi].y);
@@ -3856,7 +4011,7 @@ function drawGame() {
   ctx.fillStyle = "rgba(255,255,255,0.07)"; ctx.fill();
   if (gp.ratio > 0.001) {
     ctx.save();
-    ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+    ctx.shadowColor = ACCENT; ctx.shadowBlur = LOW_GPU ? 0 : (10);
     roundRect(trackX, trackY, Math.max(trackH, trackW * Math.min(1, gp.ratio)), trackH, trackH/2);
     var pg2 = ctx.createLinearGradient(trackX, 0, trackX + trackW, 0);
     pg2.addColorStop(0, "#5EF2FF"); pg2.addColorStop(1, "#A78BFA");
@@ -3868,7 +4023,7 @@ function drawGame() {
   var b = V.board;
   ctx.save();
   ctx.shadowColor = L.wrap ? "rgba(167,139,250,0.28)" : "rgba(94,242,255,0.13)";
-  ctx.shadowBlur = 24;
+  ctx.shadowBlur = LOW_GPU ? 0 : (24);
   roundRect(b.x - 5, b.y - 5, b.size + 10, b.size + 10, 16);
   ctx.fillStyle = BOARD_FILL; ctx.fill();
   ctx.restore();
@@ -3984,7 +4139,7 @@ function drawGame() {
     for (var swi = 0; swi < pv.shockEvents.length; swi++) {
       var swe = pv.shockEvents[swi], swr = cellRect(swe.x, swe.y);
       ctx.save();
-      ctx.strokeStyle = SHOCK_COL; ctx.lineWidth = 2.2; ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = 10;
+      ctx.strokeStyle = SHOCK_COL; ctx.lineWidth = 2.2; ctx.shadowColor = SHOCK_COL; ctx.shadowBlur = LOW_GPU ? 0 : (10);
       ctx.beginPath(); ctx.arc(swr.x + swr.w/2, swr.y + swr.h/2, swr.w * 0.46, 0, Math.PI*2); ctx.stroke();
       ctx.restore();
       for (var shi = 0; shi < swe.shatters.length; shi++) {
@@ -4086,7 +4241,7 @@ function drawGame() {
     ctx.save();
     roundRect(sr.x - 2, sr.y - 2, sr.w + 4, sr.h + 4, sr.w * 0.16);
     ctx.strokeStyle = "rgba(255,255,255," + (0.32 + pulse * 0.5).toFixed(3) + ")";
-    ctx.lineWidth = 2.8; ctx.shadowColor = "#FFFFFF"; ctx.shadowBlur = 10; ctx.stroke();
+    ctx.lineWidth = 2.8; ctx.shadowColor = "#FFFFFF"; ctx.shadowBlur = LOW_GPU ? 0 : (10); ctx.stroke();
     ctx.restore();
   }
 
@@ -4205,7 +4360,7 @@ function drawHintArrow() {
   ctx.save();
   ctx.globalAlpha = a;
   ctx.strokeStyle = "rgba(255,215,110," + (0.55 + pulse * 0.45).toFixed(2) + ")";
-  ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.shadowColor = FUEL; ctx.shadowBlur = 14;
+  ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.shadowColor = FUEL; ctx.shadowBlur = LOW_GPU ? 0 : (14);
   ctx.beginPath(); ctx.arc(x1, y1, fr.w * 0.44, 0, Math.PI*2); ctx.stroke();
   ctx.beginPath(); ctx.arc(x2, y2, tr.w * 0.44, 0, Math.PI*2); ctx.stroke();
 
@@ -4264,10 +4419,14 @@ function tutorialOn() {
   return scene === "game" && st.mode === "campaign" && st.levelIndex === 0 && progress.tutorial < 1;
 }
 
+var _tutCacheKey = "", _tutCacheVal = null;
 function firstUsefulTile() {
+  var k = P.stateKey2D(st.grid, st.pads, st.frozen);
+  if (k === _tutCacheKey) return _tutCacheVal;
+  _tutCacheKey = k;
   var best = findHintMove();
-  if (best) return { x:best.from.x, y:best.from.y, move:best };
-  return null;
+  _tutCacheVal = best ? { x:best.from.x, y:best.from.y, move:best } : null;
+  return _tutCacheVal;
 }
 
 function coach(msg, sub) {
@@ -4290,7 +4449,7 @@ function drawTutorial() {
     ctx.save();
     roundRect(r.x - 4, r.y - 4, r.w + 8, r.h + 8, r.w * 0.18);
     ctx.strokeStyle = "rgba(255,255,255," + (0.35 + ph * 0.5).toFixed(3) + ")";
-    ctx.lineWidth = 3; ctx.shadowColor = "#FFFFFF"; ctx.shadowBlur = 16; ctx.stroke();
+    ctx.lineWidth = 3; ctx.shadowColor = "#FFFFFF"; ctx.shadowBlur = LOW_GPU ? 0 : (16); ctx.stroke();
     ctx.restore();
     coach(st.moves === 0 ? "先点这颗 2 对齐底行" : "再点这颗 2 触发连合");
     return;
@@ -4333,7 +4492,7 @@ function drawOverlay() {
   // === 无尽模式：每 3 层弹出 3 选 1 星渊强化 ===
   if (st.mode === "endless" && win && endless.pendingPerk) {
     ctx.save();
-    ctx.shadowColor = FLIP_COL; ctx.shadowBlur = 22;
+    ctx.shadowColor = FLIP_COL; ctx.shadowBlur = LOW_GPU ? 0 : (22);
     text("第 " + endless.floor + " 层突破 · 星渊强化", V.w/2, midY - 134, 22, FUEL, "center", "bold");
     ctx.restore();
     text("已回复 +" + endless.lastGain + " 燃料（当前 " + endless.fuel + "/" + endless.maxFuel + "）· 选 1 项带入深层",
@@ -4353,7 +4512,7 @@ function drawOverlay() {
   // === 无尽模式：普通层过关 / 失败结算 ===
   if (st.mode === "endless") {
     if (win) {
-      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 24;
+      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = LOW_GPU ? 0 : (24);
       text("第 " + endless.floor + " 层通过", V.w/2, midY - 118, 30, FUEL, "center", "bold");
       ctx.restore();
       text("用了 " + st.moves + " 步（参考 " + L.par + " 步） · 燃料 +" + endless.lastGain + " → " + endless.fuel + "/" + endless.maxFuel,
@@ -4366,7 +4525,7 @@ function drawOverlay() {
       drawButton(V.overlayBtn, "进入第 " + nextF + " 层", true, true);
       drawButton(V.overlayBtn2, "返回首页", false, true);
     } else {
-      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 20;
+      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = LOW_GPU ? 0 : (20);
       text("星渊止步 · 第 " + endless.floor + " 层", V.w/2, midY - 116, 26, DANGER, "center", "bold");
       ctx.restore();
       text(st._failReason + " · 个人最高第 " + Math.max(endless.floor, progress.bestEndless || 0) + " 层",
@@ -4381,7 +4540,7 @@ function drawOverlay() {
   // === 每日星图结算 ===
   if (st.mode === "daily") {
     if (win) {
-      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 26;
+      ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = LOW_GPU ? 0 : (26);
       text("每日星图通关", V.w/2, midY - 144, 28, FUEL, "center", "bold");
       ctx.restore();
       for (var di = 0; di < 3; di++) {
@@ -4417,7 +4576,7 @@ function drawOverlay() {
       drawButton(V.overlayBtn2, "进入无尽星渊", false, true, FLIP_COL);
       drawButton(V.overlayBtn3, "返回首页", false, true);
     } else {
-      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 20;
+      ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = LOW_GPU ? 0 : (20);
       text(st._failReason || "步数耗尽", V.w/2, midY - 102, 28, DANGER, "center", "bold");
       ctx.restore();
       text(P.goalProgress(st.grid, L).left + " · " + P.goalShortLabel(L), V.w/2, midY - 62, 13.5, TEXT, "center");
@@ -4429,7 +4588,7 @@ function drawOverlay() {
 
   // === 主线 80 关结算（已修提示文案矛盾！） ===
   if (win) {
-    ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = 26;
+    ctx.save(); ctx.shadowColor = FUEL; ctx.shadowBlur = LOW_GPU ? 0 : (26);
     text("通关", V.w/2, midY - 128, 34, FUEL, "center", "bold");
     ctx.restore();
 
@@ -4454,13 +4613,13 @@ function drawOverlay() {
     }
 
     if (badges.length) {
-      ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = 10;
+      ctx.save(); ctx.shadowColor = ACCENT; ctx.shadowBlur = LOW_GPU ? 0 : (10);
       text(badges.join("  ·  "), V.w/2, midY - 12, 12.5,
            (st._newRecord && !st.hintUsed) ? FUEL : ACCENT, "center", "bold");
       ctx.restore();
     }
   } else {
-    ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = 20;
+    ctx.save(); ctx.shadowColor = DANGER; ctx.shadowBlur = LOW_GPU ? 0 : (20);
     text(st._failReason || "燃料耗尽", V.w/2, midY - 110, 28, DANGER, "center", "bold");
     ctx.restore();
     var gpFail = P.goalProgress(st.grid, L);
@@ -4476,7 +4635,7 @@ function drawOverlay() {
 function draw() {
   // 安卓微信 XWeb 兜底：若视口延迟变化未触发 resize，或 GPU 重建导致 CTM 归零为 1×，每帧即时自愈满屏
   var vp = readViewport();
-  var curDpr = Math.min(window.devicePixelRatio || 1, 2);
+  var curDpr = Math.min(window.devicePixelRatio || 1, LOW_GPU ? 1.5 : 2);
   if (Math.abs(Math.round(vp.w) - (V._vw || 0)) > 2 ||
       Math.abs(Math.round(vp.h) - (V._vh || 0)) > 2 ||
       curDpr !== V._dpr) {
@@ -4489,6 +4648,53 @@ function draw() {
   else if (scene === "menu") drawMenu();
   else drawGame();
   if (profileOpen) drawProfileModal();
+}
+
+/* ============ 轻量非阻塞 DOM 输入弹窗（彻底替换 window.prompt，避免安卓微信输入法卡死） ============ */
+
+var modalOpen = false;
+var _modalCb = null;
+
+function closeHtmlModal() {
+  modalOpen = false;
+  _modalCb = null;
+  var m = (typeof document !== "undefined") && document.getElementById("modal");
+  var inp = (typeof document !== "undefined") && document.getElementById("modalInput");
+  if (inp && inp.blur) { try { inp.blur(); } catch (e) {} }
+  if (m && m.classList) m.classList.remove("show");
+  else if (m && m.style) m.style.display = "none";
+  resumeLoop();
+  setTimeout(function () { layout(); draw(); }, 60);
+}
+
+function openHtmlModal(opts) {
+  var m = (typeof document !== "undefined") && document.getElementById("modal");
+  var t = (typeof document !== "undefined") && document.getElementById("modalTitle");
+  var d = (typeof document !== "undefined") && document.getElementById("modalDesc");
+  var inp = (typeof document !== "undefined") && document.getElementById("modalInput");
+  var okBtn = (typeof document !== "undefined") && document.getElementById("modalOk");
+  if (!m || !inp) return false;
+  pauseLoop();
+  modalOpen = true;
+  _modalCb = opts.onOk || null;
+  if (t) t.textContent = opts.title || "";
+  if (d) d.textContent = opts.desc || "";
+  inp.value = opts.value || "";
+  inp.placeholder = opts.placeholder || "";
+  inp.readOnly = !!opts.readOnly;
+  inp.rows = opts.rows || 2;
+  if (okBtn) okBtn.textContent = opts.okText || "确定";
+  if (m.classList) m.classList.add("show");
+  else if (m.style) m.style.display = "flex";
+  // 延迟到 pointerdown 结束后再激活输入框，杜绝微信 XWeb 与软键盘抢焦点死锁
+  setTimeout(function () {
+    if (!modalOpen) return;
+    try {
+      inp.focus();
+      if (opts.selectAll && inp.select) inp.select();
+    } catch (e) {}
+  }, 80);
+  return true;
 }
 
 /* ============ 输入 ============ */
@@ -4506,23 +4712,32 @@ function pointerPos(e) {
 }
 
 function onDown(e) {
+  if (modalOpen) return;
   e.preventDefault();
+  wakeLoop();
   AudioBus.unlock();
   var p = pointerPos(e);
 
   if (profileOpen) {
     if (inRect(p.x, p.y, V.profRenameBtn)) {
       AudioBus.play("tap");
-      if (typeof window !== "undefined" && typeof window.prompt === "function") {
-        var curName = (progress.profile && progress.profile.name) || "星航员";
-        var nextName = window.prompt("输入你的星航员昵称（最多 12 字）：", curName);
-        if (nextName && nextName.trim()) {
-          if (!progress.profile) progress.profile = defaultProgress().profile;
-          progress.profile.name = nextName.trim().slice(0, 12);
-          saveProgress();
-          profileToast = { msg: "昵称已保存：" + progress.profile.name, t: 2.4 };
+      var curName = (progress.profile && progress.profile.name) || "星航员";
+      openHtmlModal({
+        title: "修改星航员昵称",
+        desc: "最多 12 个字，自动保存在本机个人档案",
+        value: curName,
+        placeholder: "请输入昵称",
+        rows: 1,
+        okText: "保存昵称",
+        onOk: function (val) {
+          if (val && val.trim()) {
+            if (!progress.profile) progress.profile = defaultProgress().profile;
+            progress.profile.name = val.trim().slice(0, 12);
+            saveProgress(true);
+            profileToast = { msg: "昵称已保存：" + progress.profile.name, t: 2.4 };
+          }
         }
-      }
+      });
       return;
     }
     if (inRect(p.x, p.y, V.profExportBtn)) {
@@ -4534,27 +4749,40 @@ function onDown(e) {
           navigator.clipboard.writeText(code).catch(function () {});
           copied = true;
         }
-      } catch (e) {}
-      if (!copied && typeof window !== "undefined" && typeof window.prompt === "function") {
-        window.prompt("复制下方存档码（换手机/浏览器可导入恢复全部进度）：", code);
-      }
-      profileToast = { msg: "存档码已复制（换设备点「导入存档码」恢复）", t: 3.0 };
+      } catch (e2) {}
+      openHtmlModal({
+        title: "跨设备存档码",
+        desc: copied ? "已尝试自动复制到剪贴板；也可长按下方文本框全选复制，换手机时点「导入存档码」恢复。" : "长按下方文本框全选复制，换手机时点「导入存档码」恢复全部进度。",
+        value: code,
+        readOnly: true,
+        rows: 4,
+        selectAll: true,
+        okText: "我已复制",
+        onOk: function () {
+          profileToast = { msg: "存档码已生成，可在其他设备导入", t: 2.6 };
+        }
+      });
       return;
     }
     if (inRect(p.x, p.y, V.profImportBtn)) {
       AudioBus.play("tap");
-      if (typeof window !== "undefined" && typeof window.prompt === "function") {
-        var rawCode = window.prompt("粘贴之前导出的 PL4:... 存档码：", "");
-        if (rawCode) {
-          if (importSaveCode(rawCode)) {
+      openHtmlModal({
+        title: "导入存档码",
+        desc: "粘贴之前导出的 PL4:... 存档码，覆盖恢复星数、每日与无尽进度。",
+        value: "",
+        placeholder: "粘贴 PL4:... 存档码",
+        rows: 4,
+        okText: "确认恢复",
+        onOk: function (rawCode) {
+          if (rawCode && importSaveCode(rawCode)) {
             profileToast = { msg: "存档已恢复！已自动写入本机备份", t: 3.0 };
             AudioBus.play("win");
-          } else {
+          } else if (rawCode) {
             profileToast = { msg: "存档码格式无效，请检查是否复制完整", t: 3.0 };
             AudioBus.play("hit");
           }
         }
-      }
+      });
       return;
     }
     if (inRect(p.x, p.y, V.profCloseBtn) || !inRect(p.x, p.y, V.profCard)) {
@@ -4917,15 +5145,59 @@ function tick(dt) {
   if (st.status !== "playing" && !anim) overlayT += dt;
 }
 
-function loop() {
+var _rafId = 0;
+var _loopPaused = false;
+var _lastFrameTs = 0;
+var _activeUntil = 0;
+
+function wakeLoop(ms) {
+  _activeUntil = Math.max(_activeUntil, Date.now() + (ms || 1200));
+}
+
+function isIdleFrame() {
+  if (Date.now() < _activeUntil) return false;
+  if (anim || animQueue.length || effects.length || parts.length || floats.length) return false;
+  if (drag || shake || screenShake > 0 || flash > 0 || rewind > 0 || hitstop > 0) return false;
+  if (st.introT > 0 || st.hint || st.toast || profileToast) return false;
+  if (st.status !== "playing" && overlayT < 0.9) return false;
+  return true;
+}
+
+function pauseLoop() {
+  _loopPaused = true;
+  if (_rafId && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(_rafId);
+  }
+  _rafId = 0;
+}
+
+function resumeLoop() {
+  if (!_loopPaused || modalOpen || (typeof document !== "undefined" && document.hidden)) return;
+  _loopPaused = false;
+  _lastFrameTs = 0;
+  wakeLoop(800);
+  _rafId = requestAnimationFrame(loop);
+}
+
+function loop(ts) {
+  _rafId = 0;
+  if (_loopPaused || modalOpen) return;
+  var now = typeof ts === "number" ? ts : Date.now();
+  // 静止待机降频至 ~10 FPS（6 倍减负），有操作或动画立即全速 60 FPS
+  if (_lastFrameTs && isIdleFrame() && (now - _lastFrameTs) < 96) {
+    _rafId = requestAnimationFrame(loop);
+    return;
+  }
+  var dt = _lastFrameTs ? Math.min(0.05, Math.max(0.008, (now - _lastFrameTs) / 1000)) : (1 / 60);
+  _lastFrameTs = now;
   try {
-    tick(1/60);
+    tick(dt);
     draw();
   } catch (e) {
     if (window.__showFatal) window.__showFatal(e && e.stack ? e.stack : String(e));
     return;
   }
-  requestAnimationFrame(loop);
+  _rafId = requestAnimationFrame(loop);
 }
 
 var _inited = false;
@@ -4944,7 +5216,7 @@ function init() {
       return;
     }
     progress = loadProgress();
-    saveProgress();
+    saveProgress(true);
     idbHydrate();
     AudioBus.setMode(progress.soundMode);
     layout();
@@ -4955,8 +5227,24 @@ function init() {
 
     var flushOnExit = function () {
       if (scene === "game") syncSessionToProgress();
-      saveProgress();
+      saveProgress(true);
     };
+
+    var mCancel = document.getElementById("modalCancel");
+    var mOk = document.getElementById("modalOk");
+    var mInp = document.getElementById("modalInput");
+    if (mCancel && mCancel.addEventListener) {
+      mCancel.addEventListener("click", function () { closeHtmlModal(); });
+    }
+    if (mOk && mOk.addEventListener) {
+      mOk.addEventListener("click", function () {
+        var cb = _modalCb;
+        var val = mInp ? mInp.value : "";
+        closeHtmlModal();
+        if (cb) { try { cb(val); } catch (e) {} }
+        draw();
+      });
+    }
 
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointermove", onMove);
@@ -4967,23 +5255,24 @@ function init() {
     window.addEventListener("click", iosUnlock, { passive: true });
     if (typeof document !== "undefined" && document.addEventListener) {
       document.addEventListener("visibilitychange", function () {
-        if (document.hidden) { flushOnExit(); AudioBus.onHide(); }
-        else { AudioBus.onShow(); layout(); }
+        if (document.hidden) { pauseLoop(); flushOnExit(); AudioBus.onHide(); }
+        else { AudioBus.onShow(); layout(); resumeLoop(); }
       });
     }
-    window.addEventListener("pagehide", flushOnExit);
+    window.addEventListener("pagehide", function () { pauseLoop(); flushOnExit(); });
     window.addEventListener("beforeunload", flushOnExit);
-    window.addEventListener("resize", layout);
+    window.addEventListener("resize", function () { wakeLoop(600); layout(); });
     window.addEventListener("load", layout);
-    window.addEventListener("pageshow", layout);
-    window.addEventListener("orientationchange", function () { setTimeout(layout, 120); });
+    window.addEventListener("pageshow", function () { layout(); resumeLoop(); });
+    window.addEventListener("orientationchange", function () { setTimeout(function () { wakeLoop(600); layout(); }, 120); });
     if (window.visualViewport && window.visualViewport.addEventListener) {
-      window.visualViewport.addEventListener("resize", layout);
+      window.visualViewport.addEventListener("resize", function () { wakeLoop(600); layout(); });
     }
     setTimeout(layout, 80);
     setTimeout(layout, 350);
 
-    requestAnimationFrame(loop);
+    wakeLoop(1200);
+    _rafId = requestAnimationFrame(loop);
   } catch (e) {
     if (window.__showFatal) window.__showFatal(e && e.stack ? e.stack : String(e));
   }

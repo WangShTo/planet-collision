@@ -39,56 +39,65 @@ function createAudioBus() {
     } catch (e) {}
   }
 
-  function makeSubtleIR(a) {
-    try {
-      if (!a.createBuffer) return null;
-      var sr = a.sampleRate || 44100;
-      var len = Math.floor(sr * 0.90);
-      var buf = a.createBuffer(2, len, sr);
-      for (var ch = 0; ch < 2; ch++) {
-        var data = buf.getChannelData(ch);
-        var lp = 0;
-        for (var i = 0; i < len; i++) {
-          var t = i / len;
-          lp = lp * 0.78 + (Math.random() * 2 - 1) * 0.22;
-          data[i] = lp * Math.pow(1 - t, 2.8) * 0.42;
-        }
-      }
-      return buf;
-    } catch (e) { return null; }
+  var decodeQueue = [];
+  var activeDecodes = 0;
+  var MAX_CONCURRENT_DECODE = 2;
+
+  function pumpDecodeQueue(a) {
+    while (activeDecodes < MAX_CONCURRENT_DECODE && decodeQueue.length > 0) {
+      var key = decodeQueue.shift();
+      activeDecodes++;
+      loadBufferWx(a, key);
+    }
   }
 
   function loadBufferWx(a, key) {
+    var done = false;
+    function finish() {
+      if (done) return;
+      done = true;
+      activeDecodes = Math.max(0, activeDecodes - 1);
+      pumpDecodeQueue(a);
+    }
     try {
       var fs = env.wx.getFileSystemManager && env.wx.getFileSystemManager();
-      if (!fs) { useFallback = true; return; }
+      if (!fs) { useFallback = true; finish(); return; }
       fs.readFile({
         filePath: 'assets/audio/' + key + '.mp3',
         success: function (res) {
-          if (!res || !res.data || !a.decodeAudioData) return;
+          if (!res || !res.data || !a.decodeAudioData) { finish(); return; }
           var settled = false;
           var onOk = function (decoded) {
-            if (settled || !decoded) return;
+            if (settled) return;
             settled = true;
-            buffers[key] = decoded;
-            decodedCount++;
-            if (key === 'ambient' && unlocked && !hidden && mode === 'all') startAmbient();
+            if (decoded) {
+              buffers[key] = decoded;
+              decodedCount++;
+              if (key === 'ambient' && unlocked && !hidden && mode === 'all') startAmbient();
+            }
+            finish();
+          };
+          var onErr = function () {
+            if (settled) return;
+            settled = true;
+            finish();
           };
           try {
-            var p = a.decodeAudioData(res.data, onOk, function () {});
-            if (p && typeof p.then === 'function') p.then(onOk, function () {});
-          } catch (e) {}
+            var p = a.decodeAudioData(res.data, onOk, onErr);
+            if (p && typeof p.then === 'function') p.then(onOk, onErr);
+          } catch (e) { onErr(); }
         },
-        fail: function () {}
+        fail: function () { finish(); }
       });
-    } catch (e) {}
+    } catch (e) { finish(); }
   }
 
   function loadAllBuffers(a) {
     if (loading || !a || !a.decodeAudioData) return;
     loading = true;
     if (env.isWx) {
-      for (var i = 0; i < AUDIO_KEYS.length; i++) loadBufferWx(a, AUDIO_KEYS[i]);
+      decodeQueue = AUDIO_KEYS.slice();
+      pumpDecodeQueue(a);
     }
   }
 
@@ -130,24 +139,11 @@ function createAudioBus() {
       master.connect(actx.destination);
 
       dryBus = actx.createGain();
-      dryBus.gain.setValueAtTime(0.92, actx.currentTime);
+      dryBus.gain.setValueAtTime(0.95, actx.currentTime);
       dryBus.connect(outNode);
 
-      wetBus = actx.createGain();
-      wetBus.gain.setValueAtTime(0.25, actx.currentTime);
-      if (actx.createConvolver) {
-        var conv = actx.createConvolver();
-        var ir = makeSubtleIR(actx);
-        if (ir) {
-          conv.buffer = ir;
-          wetBus.connect(conv);
-          conv.connect(outNode);
-        } else {
-          wetBus.connect(outNode);
-        }
-      } else {
-        wetBus.connect(outNode);
-      }
+      // 移除移动端高 CPU 的 ConvolverNode 实时卷积混响（20 条 CC0 采样本身已带自然尾音）
+      wetBus = null;
 
       loadAllBuffers(actx);
     } catch (e) {

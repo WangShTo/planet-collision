@@ -122,6 +122,9 @@ if (!docsHtml) issues.push('docs/index.html 缺失');
 if (docsBytes > 260 * 1024) issues.push(`docs/index.html 体积过大 (${(docsBytes / 1024).toFixed(1)} KB)，未剥离 INLINE_AUDIO`);
 if (docsHtml.includes('window.AUDIO_BANK = {')) issues.push('docs/index.html 仍包含内联 base64 AUDIO_BANK');
 if (!docsHtml.includes('id="boot"')) issues.push('docs/index.html 缺少首屏加载指示 #boot');
+if (/\b(prompt|alert|confirm)\s*\(/.test(docsHtml)) issues.push('docs/index.html 仍含原生阻塞弹窗 prompt/alert/confirm');
+if (/\b(escape|unescape)\s*\(/.test(docsHtml)) issues.push('docs/index.html 仍含废弃 API escape/unescape');
+if (/createConvolver/.test(docsHtml)) issues.push('docs/index.html 仍含高 CPU ConvolverNode 混响');
 if (docsMp3s.length !== 20) issues.push(`docs/audio MP3 数量应为 20，实为 ${docsMp3s.length}`);
 {
   // 在无 AUDIO_BANK、弱网 fetch 失败场景下验证 docs/index.html 仍能零报错首屏起盘
@@ -294,7 +297,7 @@ let lastTransform = null;
 const origSetTransform = ctxStub.setTransform;
 ctxStub.setTransform = (a, b, c, d, e, f) => { lastTransform = [a, b, c, d, e, f]; };
 
-// 7a. 标准安卓 360×740 dpr=3（背板封顶 2x 防止 XWeb GPU 显存黑屏，每帧重设 setTransform(2,0,0,2,0,0)）
+// 7a. 标准安卓 360×740 dpr=3（移动端背板封顶 1.5x / 1280px 防止 XWeb GPU 闪退，每帧重设 setTransform(1.5,0,0,1.5,0,0)）
 sandbox.window.devicePixelRatio = 3;
 sandbox.window.innerWidth = 360; sandbox.window.innerHeight = 740;
 sandbox.document.documentElement.clientWidth = 360; sandbox.document.documentElement.clientHeight = 740;
@@ -302,12 +305,15 @@ g.draw();
 if (canvasStub.style.width !== '360px' || canvasStub.style.height !== '740px') {
   issues.push(`安卓 360×740 CSS 尺寸未满屏: ${canvasStub.style.width}×${canvasStub.style.height}`);
 }
-if (!lastTransform || Math.abs(lastTransform[0] - 2) > 0.02 || Math.abs(lastTransform[3] - 2) > 0.02) {
+if (canvasStub.width > 1280 || canvasStub.height > 1280) {
+  issues.push(`安卓 360×740 背板超 1280px 安全上限: ${canvasStub.width}×${canvasStub.height}`);
+}
+if (!lastTransform || Math.abs(lastTransform[0] - 1.5) > 0.02 || Math.abs(lastTransform[3] - 1.5) > 0.02) {
   issues.push(`安卓 360×740@3x setTransform 异常: ${JSON.stringify(lastTransform)}`);
 }
 lastTransform = null;
 g.draw(); // 模拟 GPU 丢失后下一帧不触发 resize 也必须重设 setTransform
-if (!lastTransform || Math.abs(lastTransform[0] - 2) > 0.02) {
+if (!lastTransform || Math.abs(lastTransform[0] - 1.5) > 0.02) {
   issues.push('每帧未重设 setTransform，存在安卓 XWeb 缩回左上角 1/3 风险');
 }
 
@@ -319,6 +325,18 @@ g.draw();
 if (g.V.w !== 390 || canvasStub.style.width !== '1080px' || canvasStub.width > 1920 || canvasStub.height > 1920 ||
     !lastTransform || Math.abs(lastTransform[0] - canvasStub.width / 390) > 0.05) {
   issues.push(`安卓 1080×2200 物理视口归一化异常: V.w=${g.V.w}, buf=${canvasStub.width}×${canvasStub.height}, tf=${JSON.stringify(lastTransform)}`);
+}
+
+// 7c. 提示 BFS 70ms 时间预算防卡死校验（6×6 无解目标必须在 ~120ms 内熔断返回 null）
+{
+  const L80 = LEVELS[79];
+  const b80 = P.buildBoardFromLevel(L80);
+  const tBfs = Date.now();
+  const rBfs = P.solveState(b80.grid, b80.pads, b80.frozen, Object.assign({}, L80, { target: 999999, goal: { type: 'merge', target: 999999 } }), 10, 26000, 60);
+  const dtBfs = Date.now() - tBfs;
+  if (rBfs !== null || dtBfs > 180) {
+    issues.push(`BFS 时间预算未生效: dt=${dtBfs}ms, res=${rBfs}`);
+  }
 }
 
 // 恢复默认 390×760

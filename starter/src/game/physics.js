@@ -697,9 +697,10 @@
     return { wrap: !!L.wrap, shockThreshold: L.shockThreshold || 2 };
   }
 
-  function solveState(grid, pads, frozen, levelOrTarget, maxD, stateCap) {
+  function solveState(grid, pads, frozen, levelOrTarget, maxD, stateCap, timeBudgetMs) {
     // 兼容旧签名 solveState(grid, pads, targetNumber, maxD, stateCap)
     if (typeof frozen === "number" || (frozen && !Array.isArray(frozen))) {
+      timeBudgetMs = stateCap;
       stateCap = maxD;
       maxD = levelOrTarget;
       levelOrTarget = frozen;
@@ -708,6 +709,8 @@
     var L = (typeof levelOrTarget === "number") ? { target: levelOrTarget } : levelOrTarget;
     var opts = levelOpts(L);
     var cap = stateCap || 60000;
+    var budget = (typeof timeBudgetMs === "number" && timeBudgetMs > 0) ? timeBudgetMs : 0;
+    var tStart = budget ? Date.now() : 0;
     if (isGoalMet(grid, L)) return [];
     if (maxD <= 0) return null;
 
@@ -742,10 +745,13 @@
                 return seq;
               }
               ng.push(r.nextGrid); np.push(r.nextPads); nf.push(r.nextFrozen); nk.push(k);
+              if (count > cap) return null;
+              if (budget && (count & 255) === 0 && (Date.now() - tStart) > budget) return null;
             }
           }
         }
         if (count > cap) return null;
+        if (budget && (Date.now() - tStart) > budget) return null;
       }
       frG = ng; frP = np; frF = nf; frK = nk;
       if (!frG.length) return null;
