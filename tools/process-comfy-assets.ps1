@@ -144,10 +144,17 @@ public static class ComfyAssetProcessor {
 
 Add-Type -TypeDefinition $code -ReferencedAssemblies System.Drawing
 $dir = "g:\微信小游戏\prototype\assets"
-[ComfyAssetProcessor]::ProcessBackdrop("$dir\raw_bg_g1.png", "$dir\bg_g1.jpg", 450, 800, 80)
-[ComfyAssetProcessor]::ProcessBackdrop("$dir\raw_bg_g2.png", "$dir\bg_g2.jpg", 450, 800, 80)
-[ComfyAssetProcessor]::ProcessBackdrop("$dir\raw_bg_g3.png", "$dir\bg_g3.jpg", 450, 800, 80)
-[ComfyAssetProcessor]::ProcessFlagship("$dir\raw_flagship.png", "$dir\flagship.png", 200)
+$comfyOut = "G:\ComfyUI\output"
+
+$srcG1 = if (Test-Path "$dir\raw_bg_g1.png") { "$dir\raw_bg_g1.png" } else { "$comfyOut\mcp_20261225083544_60101_00001_.png" }
+$srcG2 = if (Test-Path "$dir\raw_bg_g2.png") { "$dir\raw_bg_g2.png" } else { "$comfyOut\mcp_20261225083638_60202_00001_.png" }
+$srcG3 = if (Test-Path "$dir\raw_bg_g3.png") { "$dir\raw_bg_g3.png" } else { "$comfyOut\mcp_20261225083758_60303_00001_.png" }
+$srcShip = if (Test-Path "$dir\raw_flagship.png") { "$dir\raw_flagship.png" } else { "$comfyOut\mcp_20261225083830_60404_00001_.png" }
+
+[ComfyAssetProcessor]::ProcessBackdrop($srcG1, "$dir\bg_g1.jpg", 750, 1334, 90)
+[ComfyAssetProcessor]::ProcessBackdrop($srcG2, "$dir\bg_g2.jpg", 750, 1334, 90)
+[ComfyAssetProcessor]::ProcessBackdrop($srcG3, "$dir\bg_g3.jpg", 750, 1334, 90)
+[ComfyAssetProcessor]::ProcessFlagship($srcShip, "$dir\flagship.png", 384)
 
 Remove-Item -Force "$dir\raw_bg_g1.png","$dir\raw_bg_g2.png","$dir\raw_bg_g3.png","$dir\raw_flagship.png" -ErrorAction SilentlyContinue
 $files = Get-ChildItem $dir

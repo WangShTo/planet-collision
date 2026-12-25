@@ -308,40 +308,53 @@ function renderSphere(filename, radius, style, seed) {
   return { filename, size, bytes };
 }
 
-function renderAsteroidSprite(filename, radius, seed) {
-  const pad = Math.ceil(radius * 0.28);
+function renderAsteroidSprite(filename, radius, seed, cracked) {
+  const pad = Math.ceil(radius * 0.24);
   const size = (radius + pad) * 2;
   const buf = Buffer.alloc(size * size * 4);
   const cx = size * 0.5, cy = size * 0.5;
   const lx = -0.58, ly = -0.52, lz = 0.62;
   const crRng = mulberry32(seed * 73 + 7);
   const craters = [];
-  for (let i = 0; i < 9; i++) {
-    craters.push({ u: (crRng() - 0.5) * 1.25, v: (crRng() - 0.5) * 1.25, r: 0.14 + crRng() * 0.18 });
+  for (let i = 0; i < 11; i++) {
+    craters.push({ u: (crRng() - 0.5) * 1.25, v: (crRng() - 0.5) * 1.25, r: 0.12 + crRng() * 0.16 });
   }
   for (let py = 0; py < size; py++) {
     for (let px = 0; px < size; px++) {
       const dx = (px - cx) / radius;
       const dy = (py - cy) / radius;
       const ang = Math.atan2(dy, dx);
-      const shape = 0.84 + 0.15 * Math.sin(ang * 3 + seed) + 0.09 * Math.cos(ang * 5 - seed * 2) + 0.06 * smoothNoise(dx * 3 + 5, dy * 3 + 5, seed);
+      const shape = 0.85 + 0.14 * Math.sin(ang * 3 + seed) + 0.08 * Math.cos(ang * 5 - seed * 2) + 0.05 * smoothNoise(dx * 3.5 + 5, dy * 3.5 + 5, seed);
       const dist = Math.hypot(dx, dy) / shape;
       if (dist > 1.0) continue;
       const idx = (py * size + px) * 4;
       const dz = Math.sqrt(Math.max(0, 1.0 - dist * dist));
-      let h = fbm(dx * 3.2 + 4, dy * 3.2 + 2, seed + 11, 4);
+      let h = fbm(dx * 3.8 + 4, dy * 3.8 + 2, seed + 11, 5);
       for (const c of craters) {
         const cd = Math.hypot(dx - c.u, dy - c.v) / c.r;
-        if (cd < 0.85) h -= (1 - cd / 0.85) * 0.28;
-        else if (cd < 1.15) h += Math.sin((cd - 0.85) / 0.3 * Math.PI) * 0.12;
+        if (cd < 0.85) h -= (1 - cd / 0.85) * 0.30;
+        else if (cd < 1.15) h += Math.sin((cd - 0.85) / 0.3 * Math.PI) * 0.14;
       }
       const ndotl = Math.max(0, dx * lx + dy * ly + dz * lz);
-      const lit = 0.24 + Math.pow(ndotl, 0.8) * 1.05;
-      const tone = Math.max(0.28, Math.min(1.0, 0.52 + (h - 0.45) * 0.9));
-      const edgeA = dist > 0.92 ? Math.max(0, (1 - dist) / 0.08) : 1.0;
-      buf[idx]   = Math.min(255, Math.floor(138 * tone * lit));
-      buf[idx+1] = Math.min(255, Math.floor(146 * tone * lit));
-      buf[idx+2] = Math.min(255, Math.floor(158 * tone * lit));
+      const lit = 0.24 + Math.pow(ndotl, 0.78) * 1.08;
+      const tone = Math.max(0.28, Math.min(1.0, 0.52 + (h - 0.45) * 0.95));
+      const edgeA = dist > 0.93 ? Math.max(0, (1 - dist) / 0.07) : 1.0;
+      let rr = 142 * tone * lit, gg = 150 * tone * lit, bb = 164 * tone * lit;
+      if (cracked) {
+        // 炽热矿裂纹（一眼识别“可震碎的裂纹矿岩”）
+        const f1 = Math.abs(dx * 0.85 - dy * 0.55 + (fbm(dx * 5, dy * 5, seed + 41, 3) - 0.5) * 0.28);
+        const f2 = Math.abs(dx * 0.45 + dy * 0.92 + (fbm(dx * 5 + 9, dy * 5 + 2, seed + 53, 3) - 0.5) * 0.26);
+        const f = Math.min(f1, f2);
+        if (f < 0.095 && dist < 0.88) {
+          const glow = Math.pow(1 - f / 0.095, 1.5);
+          rr = rr * (1 - glow) + 255 * glow;
+          gg = gg * (1 - glow) + 188 * glow;
+          bb = bb * (1 - glow) + 86 * glow;
+        }
+      }
+      buf[idx]   = Math.min(255, Math.floor(rr));
+      buf[idx+1] = Math.min(255, Math.floor(gg));
+      buf[idx+2] = Math.min(255, Math.floor(bb));
       buf[idx+3] = Math.floor(edgeA * 255);
     }
   }
@@ -350,40 +363,41 @@ function renderAsteroidSprite(filename, radius, seed) {
 }
 
 const results = [];
-// 12-tier realistic board planets (2 -> 4096)
+// 12-tier HD realistic board planets (2 -> 4096, 2x supersampled)
 const tiers = [
-  ['p_2.png',    34, 'moon',        11],
-  ['p_4.png',    36, 'mars',        22],
-  ['p_8.png',    38, 'earth',       33],
-  ['p_16.png',   38, 'gas',         44],
-  ['p_32.png',   40, 'sun',         55],
-  ['p_64.png',   40, 'emerald',     66],
-  ['p_128.png',  40, 'ice',         77],
-  ['p_256.png',  42, 'amber_giant', 88],
-  ['p_512.png',  42, 'blue_star',   99],
-  ['p_1024.png', 42, 'quantum',    111],
-  ['p_2048.png', 44, 'boss_forge', 122],
-  ['p_4096.png', 44, 'blackhole',  133],
+  ['p_2.png',    58, 'moon',        11],
+  ['p_4.png',    60, 'mars',        22],
+  ['p_8.png',    62, 'earth',       33],
+  ['p_16.png',   62, 'gas',         44],
+  ['p_32.png',   64, 'sun',         55],
+  ['p_64.png',   64, 'emerald',     66],
+  ['p_128.png',  64, 'ice',         77],
+  ['p_256.png',  66, 'amber_giant', 88],
+  ['p_512.png',  66, 'blue_star',   99],
+  ['p_1024.png', 66, 'quantum',    111],
+  ['p_2048.png', 68, 'boss_forge', 122],
+  ['p_4096.png', 68, 'blackhole',  133],
 ];
 for (const [f, r, s, seed] of tiers) results.push(renderSphere(f, r, s, seed));
 
-// 9 distinct Galaxy Sector Boss Planets (3 Galaxies x 3 Worlds)
+// 9 distinct HD Galaxy Sector Boss Planets (3 Galaxies x 3 Worlds)
 const bosses = [
-  ['boss_0.png', 78, 'boss_rust',    201], // I-1 铁锈前哨
-  ['boss_1.png', 78, 'crater_iron',  202], // I-2 碎岩矿环
-  ['boss_2.png', 82, 'boss_forge',   203], // I-3 赫菲斯托斯熔核
-  ['boss_3.png', 78, 'ice_moon',     204], // II-1 苍白冰卫星
-  ['boss_4.png', 78, 'boss_aurora',  205], // II-2 极光环流带
-  ['boss_5.png', 82, 'boss_cryo',    206], // II-3 零度天文台
-  ['boss_6.png', 78, 'boss_eclipse', 207], // III-1 蚀日荒原
-  ['boss_7.png', 80, 'boss_quantum', 208], // III-2 量子镜界
-  ['boss_8.png', 84, 'boss_omega',   209], // III-3 视界母核 Ω
+  ['boss_0.png', 120, 'boss_rust',    201], // I-1 铁锈前哨
+  ['boss_1.png', 120, 'crater_iron',  202], // I-2 碎岩矿环
+  ['boss_2.png', 126, 'boss_forge',   203], // I-3 赫菲斯托斯熔核
+  ['boss_3.png', 120, 'ice_moon',     204], // II-1 苍白冰卫星
+  ['boss_4.png', 120, 'boss_aurora',  205], // II-2 极光虫洞带
+  ['boss_5.png', 126, 'boss_cryo',    206], // II-3 零度天文台
+  ['boss_6.png', 120, 'boss_eclipse', 207], // III-1 蚀日荒原
+  ['boss_7.png', 124, 'boss_quantum', 208], // III-2 量子镜界
+  ['boss_8.png', 128, 'boss_omega',   209], // III-3 视界母核 Ω
 ];
 for (const [f, r, s, seed] of bosses) results.push(renderSphere(f, r, s, seed));
 
-// Realistic cratered asteroid obstacles
-results.push(renderAsteroidSprite('rock_1.png', 34, 301));
-results.push(renderAsteroidSprite('rock_2.png', 34, 309));
+// Realistic HD cratered asteroid & cracked ore rock sprites
+results.push(renderAsteroidSprite('rock_1.png', 56, 301, false));
+results.push(renderAsteroidSprite('rock_2.png', 56, 309, false));
+results.push(renderAsteroidSprite('rock_crack.png', 58, 317, true));
 
 const totalKB = results.reduce((s, x) => s + x.bytes, 0) / 1024;
-console.log(`Baked ${results.length} realistic space sprites -> ${totalKB.toFixed(1)} KB total`);
+console.log(`Baked ${results.length} HD realistic space sprites -> ${totalKB.toFixed(1)} KB total`);
