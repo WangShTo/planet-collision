@@ -42,15 +42,26 @@ fs.writeFileSync(STARTER_LEVELS, starterMod, 'utf8');
 const DOCS_DIR = path.join(__dirname, '..', 'docs');
 const DOCS_AUDIO_DIR = path.join(DOCS_DIR, 'audio');
 const PROTO_AUDIO_DIR = path.join(PROTO, 'audio');
+const DOCS_ASSETS_DIR = path.join(DOCS_DIR, 'assets');
+const PROTO_ASSETS_DIR = path.join(PROTO, 'assets');
 fs.mkdirSync(DOCS_AUDIO_DIR, { recursive: true });
+fs.mkdirSync(DOCS_ASSETS_DIR, { recursive: true });
 
 // 线上 GitHub Pages 版（docs/）：把 20 个 MP3 拆到 docs/audio/ 后台异步加载，
-// 让 docs/index.html 首屏体积从 ~457 KB 瘦身到 ~188 KB（-60%），大幅降低国内弱网白/黑屏概率
+// 并同步风格 1 深空拟真贴图（prototype/assets -> docs/assets）
 let audioCopied = 0;
 for (const name of fs.readdirSync(PROTO_AUDIO_DIR)) {
   if (!name.endsWith('.mp3')) continue;
   fs.copyFileSync(path.join(PROTO_AUDIO_DIR, name), path.join(DOCS_AUDIO_DIR, name));
   audioCopied++;
+}
+let assetsCopied = 0;
+if (fs.existsSync(PROTO_ASSETS_DIR)) {
+  for (const name of fs.readdirSync(PROTO_ASSETS_DIR)) {
+    if (!/\.(png|jpg|jpeg|webp)$/i.test(name) || name.startsWith('raw_')) continue;
+    fs.copyFileSync(path.join(PROTO_ASSETS_DIR, name), path.join(DOCS_ASSETS_DIR, name));
+    assetsCopied++;
+  }
 }
 const docsHtml = html.replace(
   audRe,
@@ -61,5 +72,5 @@ fs.writeFileSync(path.join(DOCS_DIR, 'index.html'), docsHtml, 'utf8');
 fs.writeFileSync(HTML_PATH, html, 'utf8');
 console.log(
   `Synced prototype/index.html (${(Buffer.byteLength(html) / 1024).toFixed(1)} KB, offline single-file) + ` +
-  `docs/index.html (${(Buffer.byteLength(docsHtml) / 1024).toFixed(1)} KB + ${audioCopied} async MP3s) & starter/src/game/levels.js`
+  `docs/index.html (${(Buffer.byteLength(docsHtml) / 1024).toFixed(1)} KB + ${audioCopied} MP3s + ${assetsCopied} sprites) & starter/src/game/levels.js`
 );

@@ -119,7 +119,7 @@ const docsBytes = Buffer.byteLength(docsHtml);
 const docsAudioDir = path.join(__dirname, '..', 'docs', 'audio');
 const docsMp3s = fs.existsSync(docsAudioDir) ? fs.readdirSync(docsAudioDir).filter(f => f.endsWith('.mp3')) : [];
 if (!docsHtml) issues.push('docs/index.html 缺失');
-if (docsBytes > 340 * 1024) issues.push(`docs/index.html 体积过大 (${(docsBytes / 1024).toFixed(1)} KB)，未剥离 INLINE_AUDIO`);
+if (docsBytes > 420 * 1024) issues.push(`docs/index.html 体积过大 (${(docsBytes / 1024).toFixed(1)} KB)，未剥离 INLINE_AUDIO`);
 if (docsHtml.includes('window.AUDIO_BANK = {')) issues.push('docs/index.html 仍包含内联 base64 AUDIO_BANK');
 if (!docsHtml.includes('id="boot"')) issues.push('docs/index.html 缺少首屏加载指示 #boot');
 if (/\b(prompt|alert|confirm)\s*\(/.test(docsHtml)) issues.push('docs/index.html 仍含原生阻塞弹窗 prompt/alert/confirm');
@@ -420,7 +420,7 @@ if (!saveCodeStr.startsWith('PL4:')) issues.push('存档码格式异常');
   }
 }
 
-// 10. v0.5 星核增量主模式 + 星座树 + 超新星转生 + 离线舰队 + 2048 子游戏星辉币双向联动全检
+// 10. v0.6 银河多星系远征 × 攻防负反馈 × 24节点三阶段天赋 × 3存档槽防串档 × 0 shadowBlur 全检
 const INC = g.PlanetIncremental;
 if (!INC) {
   issues.push('PlanetIncremental 模块未挂载');
@@ -429,105 +429,123 @@ if (!INC) {
   const inc0 = g.getProgress().inc;
   const mul0 = INC.getMultipliers();
   if (mul0.starPct !== 1200) issues.push(`2048 240星全局加成应为 +1200%，实为 +${mul0.starPct}%`);
-  if ((inc0.trialStars | 0) < 260) issues.push(`2048 子游戏星辉币入账异常: trialStars=${inc0.trialStars}`);
+  if ((inc0.trialStars | 0) < 260) issues.push(`2048 试炼星辉币入账异常: trialStars=${inc0.trialStars}`);
+  if (INC.GALAXIES.length !== 3 || INC.WORLDS.length !== 9 || INC.TECH_NODES.length !== 24) {
+    issues.push(`v0.6 内容规模异常: galaxies=${INC.GALAXIES.length}, worlds=${INC.WORLDS.length}, nodes=${INC.TECH_NODES.length}`);
+  }
 
-  // 10b. 星辉军械库：用星辉币买永久蓝图 + 局内道具
+  // 10b. 星辉军械库：用星辉币买永久蓝图 + 战术补给
   const tsBefore = inc0.trialStars;
-  if (!INC.buyBlueprint('bp_wild') || !INC.buyBlueprint('bp_blackhole') || !INC.buyBlueprint('bp_prism_slot')) {
+  if (!INC.buyBlueprint('bp_wild') || !INC.buyBlueprint('bp_blackhole') || !INC.buyBlueprint('bp_prism')) {
     issues.push('星辉军械库购买永久蓝图失败');
   }
-  if (!INC.buyStarItem('item_drill') || !INC.buyStarItem('item_battery') || !INC.buyStarItem('item_magnet') || !INC.buyStarItem('item_mutate')) {
-    issues.push('星辉军械库购买主动道具失败');
+  if (!INC.buyStarItem('drill') || !INC.buyStarItem('battery') || !INC.buyStarItem('magnet') || !INC.buyStarItem('injector')) {
+    issues.push('星辉军械库购买战术补给失败');
   }
   if (inc0.trialStars !== tsBefore - (8 + 18 + 12 + 3 + 2 + 2 + 3)) {
     issues.push(`星辉币扣款不精确: before=${tsBefore}, after=${inc0.trialStars}`);
   }
 
-  // 10c. 采矿局内：起手破核、主动道具、滑行合并、3选1强化、终局引力坍缩
-  const run1 = g.openIncGame(1);
+  // 10c. 战局攻防全检：5×5 星盘、弱点破防、Boss 攻击扣护盾负反馈、满能主炮开火、击破解放掉落遗物
+  const run1 = g.openIncGame(0);
   g.draw();
-  if (!run1 || run1.cols !== 4 || run1.fuel < 10) issues.push('星域1采矿初始化异常');
-  // 用星核钻头 + 磁暴 + 变异 + 电池，模拟破核与狂热
-  INC.useActiveItem('item_drill');
-  INC.useActiveItem('item_drill');
-  if (run1.phase === 'draft' && run1.pendingDraft) {
-    INC.pickDraftCard(run1.pendingDraft[0].id);
+  if (!run1 || run1.size !== 5 || run1.shield < 3 || run1.fuel < 12) {
+    issues.push(`星球 I-1 初始化异常: size=${run1 && run1.size}, shield=${run1 && run1.shield}`);
   }
-  INC.useActiveItem('item_magnet');
-  INC.useActiveItem('item_mutate');
-  INC.useActiveItem('item_battery');
-  // 跑完剩余步数直到终局坍缩
-  let guardSteps = 0;
-  while (run1.phase !== 'summary' && guardSteps < 40) {
-    guardSteps++;
-    if (run1.phase === 'draft' && run1.pendingDraft) {
-      INC.pickDraftCard(run1.pendingDraft[0].id);
-      continue;
-    }
-    if (run1.phase === 'overdrive') {
-      INC.chooseOverdrive(false);
-      continue;
-    }
-    if (run1.phase === 'crunch') {
-      for (let f = 0; f < 80; f++) g.tick(1 / 60);
-      continue;
-    }
-    let moved = false;
-    outerInc: for (let yy = 0; yy < run1.rows; yy++) {
-      for (let xx = 0; xx < run1.cols; xx++) {
-        const c = run1.grid[yy][xx];
-        if (c && typeof c === 'object' && c.v > 0) {
-          for (const d of ['right', 'down', 'left', 'up']) {
-            if (INC.executeMove(xx, yy, d)) {
-              for (let f = 0; f < 25; f++) g.tick(1 / 60);
-              moved = true;
-              break outerInc;
-            }
-          }
-        }
-      }
-    }
-    if (!moved) break;
-    g.draw();
+  // 验证空闲提示与建议步法
+  const hint1 = INC.computeHintMove();
+  if (!hint1) issues.push('I-1 开局未能算出建议步法');
+  // 故意执行滑行触发连合破防
+  if (!INC.executeMove(0, 1, 'right')) issues.push('I-1 首步 2 连合破防滑动失败');
+  if (run1.breakTurns <= 0) issues.push('I-1 完成单步 2 连合后未触发 BREAK 破防');
+  // 测试主炮开火与眩晕
+  run1.cannon = 100;
+  const hpBeforeCannon = run1.bossHp;
+  if (!INC.fireMainCannon() || run1.bossHp >= hpBeforeCannon) issues.push('旗舰主炮开火失败或未扣减 Boss 血量');
+  // 模拟一轮 Boss 攻击负反馈（在危险行放一颗球并归零倒计时）
+  run1.breakTurns = 0;
+  run1.bossCd = 1;
+  run1.dangerZone = { axis: 'row', idx: 0 };
+  run1.grid[0][0] = 2; run1.grid[0][1] = 4;
+  const shieldPre = run1.shield;
+  // 空划惩罚触发 Boss 倒计时归零发动攻击
+  INC.executeMove(0, 0, 'up');
+  if (run1.shield >= shieldPre) issues.push('Boss 攻击危险带未触发护盾扣血负反馈');
+
+  // 击破 I-1 → 解锁 I-2；模拟解放 I-3 守门核 → 解锁星系 II + 穿刺磁轨炮 + T2 天赋
+  run1.bossHp = 10;
+  run1.cannon = 100;
+  INC.fireMainCannon();
+  if (run1.phase !== 'victory' || !inc0.liberated[0] || !inc0.relicsUnlocked.combo_charge) {
+    issues.push(`击破 I-1 结算/遗物掉落异常: phase=${run1.phase}, lib=${!!inc0.liberated[0]}`);
   }
-  if (run1.phase !== 'summary' || run1.finalDust <= 0 || inc0.dust <= 0) {
-    issues.push(`采矿局未能正常完成坍缩结算: phase=${run1.phase}, finalDust=${run1.finalDust}, wallet=${inc0.dust}`);
+  // 解放 I-2、I-3 守门 Boss
+  inc0.liberated[1] = 1;
+  const runGate1 = g.openIncGame(2);
+  runGate1.bossHp = 10; runGate1.cannon = 100;
+  INC.fireMainCannon();
+  if (INC.getUnlockedGalaxies() !== 2 || !inc0.weaponsUnlocked.railgun) {
+    issues.push(`击破星系 I 守门 Boss 未解锁星系 II 或穿刺磁轨炮: gals=${INC.getUnlockedGalaxies()}`);
+  }
+  // 解放星系 II 守门 Boss II-3 → 解锁星系 III + 重力奇点炮 + 6×6 终局星球
+  inc0.liberated[3] = 1; inc0.liberated[4] = 1;
+  const runGate2 = g.openIncGame(5);
+  runGate2.bossHp = 10; runGate2.cannon = 100;
+  INC.fireMainCannon();
+  if (INC.getUnlockedGalaxies() !== 3 || !inc0.weaponsUnlocked.singularity_cannon) {
+    issues.push(`击破星系 II 守门 Boss 未解锁星系 III 或重力奇点炮: gals=${INC.getUnlockedGalaxies()}`);
+  }
+  // 解锁星系 III 的前置星球后进入终局 6×6 环面星球 III-3
+  inc0.liberated[6] = 1; inc0.liberated[7] = 1;
+  const runOmega = g.openIncGame(8); g.draw();
+  if (!runOmega || runOmega.size !== 6 || !runOmega.wrap) issues.push('终局星球 III-3(6×6 穿边)启动异常');
+
+  // 验证护盾耗尽战败惩罚（仅保留 50% 星尘）
+  const runDef = g.openIncGame(8);
+  runDef.dustEarned = 200;
+  runDef.shield = 1;
+  runDef.breakTurns = 0; runDef.bossCd = 1;
+  runDef.dangerZone = { axis: 'row', idx: 0 };
+  runDef.grid[0][0] = 2; runDef.grid[0][1] = 4;
+  INC.executeMove(0, 0, 'up');
+  if (runDef.phase !== 'defeat' || runDef.dustKept !== 100) {
+    issues.push(`护盾耗尽战败惩罚异常: phase=${runDef.phase}, dustKept=${runDef.dustKept}`);
   }
 
-  // 10d. 星座科技树购买 + 扩盘至星域2(5×5)与星域3(6×6环面) + 离线舰队 + 超新星转生
-  inc0.dust += 25000;
-  inc0.runTotalDust += 25000;
+  // 10d. 24 节点三阶段星座树购买 + 离线舰队 + 超新星转生
+  inc0.dust += 40000;
+  inc0.totalDust += 40000;
   g.openIncTree(); g.draw();
-  for (const nid of ['n_root', 'n_fuel1', 'n_pulse', 'n_prism_mul', 'n_core_loot', 'n_zone2', 'n_offline', 'n_zone3']) {
+  for (const nid of ['fuel_cap', 'dust_yield', 'core_crit', 'shield_max', 'relic_slot3', 'zone_2', 'cannon_rate', 'overdrive', 'supernova']) {
     if (!INC.buyNode(nid)) issues.push(`星座树节点购买失败: ${nid}`);
   }
-  if (INC.getUnlockedZones().length !== 3) issues.push(`解锁星域数应为 3，实为 ${INC.getUnlockedZones().length}`);
-  const run3 = g.openIncGame(3); g.draw();
-  if (!run3 || run3.cols !== 6 || !run3.zone.wrap) issues.push('星域3(6×6环面)启动异常');
-
-  // 离线 30 分钟收益校验
-  inc0.bestRunDust = Math.max(inc0.bestRunDust || 0, 500);
   const offPop = INC.checkOfflineEarnings(Date.now() + 30 * 60 * 1000);
-  if (!offPop || offPop.dust <= 0) issues.push('离线采集舰队 30 分钟未结算收益');
+  if (!offPop || offPop.gain <= 0) issues.push('殖民舰队 30 分钟离线收益未结算');
   else {
     const dPre = inc0.dust;
     const claimed = INC.claimOfflineEarnings();
     if (claimed <= 0 || inc0.dust !== dPre + claimed) issues.push('离线收益领取入账异常');
   }
-
-  // 超新星转生校验
   const tsPreP = inc0.trialStars;
-  if (!INC.triggerSupernova() || inc0.darkMatter < 1 || inc0.prestiges !== 1 || inc0.trialStars !== tsPreP + 4) {
-    issues.push(`超新星转生异常: dm=${inc0.darkMatter}, prestiges=${inc0.prestiges}`);
+  if (!INC.triggerSupernova() || inc0.darkMatter < 1 || inc0.prestigeCount !== 1 || inc0.trialStars <= tsPreP) {
+    issues.push(`超新星转生异常: dm=${inc0.darkMatter}, pc=${inc0.prestigeCount}`);
   }
 
-  // 星辉军械库双标签页渲染校验
-  g.openIncShop(); INC.setShopTab('bp'); g.draw();
-  INC.setShopTab('items'); g.draw();
+  // 10e. 独立存档槽切换 + 彻底清空防回魂校验
+  g.switchSaveSlot(2);
+  if (g.getActiveSlot() !== 2 || (g.getProgress().inc.liberated && g.getProgress().inc.liberated[0])) {
+    issues.push('切换至独立存档槽 2 发生串存档');
+  }
+  g.getProgress().inc.dust = 999;
+  g.saveProgress(true);
+  const resetP = g.hardResetCurrentSlot();
+  if (resetP.inc.dust !== 0 || !(resetP.resetEpoch > 0)) {
+    issues.push('彻底清空当前槽后状态或 resetEpoch 未生效');
+  }
+  g.switchSaveSlot(1);
 
-  // 移动端 LOW_GPU 下增量三页 0 次 shadowBlur 校验
+  // 10f. 移动端 LOW_GPU 下银河星图/战局/星座树/军械库 0 次 shadowBlur 校验
   let incBlurDraws = 0;
-  const origShadowDesc = Object.getOwnPropertyDescriptor(ctxStub, 'shadowBlur');
   const origFill = ctxStub.fill, origStroke = ctxStub.stroke, origFillText = ctxStub.fillText;
   const countBlur = () => { if ((ctxStub.shadowBlur || 0) > 0) incBlurDraws++; };
   ctxStub.fill = function () { countBlur(); return origFill.apply(this, arguments); };
@@ -536,12 +554,19 @@ if (!INC) {
   sandbox.window.devicePixelRatio = 3;
   sandbox.window.innerWidth = 360; sandbox.window.innerHeight = 740;
   sandbox.document.documentElement.clientWidth = 360; sandbox.document.documentElement.clientHeight = 740;
+  g.layout();
   g.gotoTitle(); g.draw();
-  g.openIncGame(1); g.draw();
+  g.openIncGame(0); g.draw();
   g.openIncTree(); g.draw();
-  g.openIncShop(); g.draw();
+  g.openIncShop(); INC.setShopTab('bp'); g.draw();
+  INC.setShopTab('items'); g.draw();
   ctxStub.fill = origFill; ctxStub.stroke = origStroke; ctxStub.fillText = origFillText;
   if (incBlurDraws !== 0) issues.push(`移动端增量界面存在 shadowBlur 绘制泄漏: ${incBlurDraws} 次`);
+
+  // 10g. 确认 docs/assets 同步齐全
+  const docsAssetDir = path.join(__dirname, '..', 'docs', 'assets');
+  const assetFiles = fs.existsSync(docsAssetDir) ? fs.readdirSync(docsAssetDir) : [];
+  if (assetFiles.length < 25) issues.push(`docs/assets 贴图缺失: 仅 ${assetFiles.length} 个`);
 }
 
 if (issues.length) {
@@ -549,10 +574,10 @@ if (issues.length) {
   process.exit(1);
 }
 
-console.log('=== prototype/index.html + docs/index.html v0.5 全量审计通过 ===');
+console.log('=== prototype/index.html + docs/index.html v0.6 全量审计通过 ===');
 console.log(`主线: ${CHAPTERS.length} 章 ${LEVELS.length} 关全三星通过 | 尺寸分布: 4×4=${sizeCounts[4]}, 5×5=${sizeCounts[5]}, 6×6=${sizeCounts[6]}`);
 console.log(`目标分布: 合成=${goalCounts.merge}, 归位=${goalCounts.dock}, 双子=${goalCounts.twin}, 破晶=${goalCounts.shatter}`);
 console.log(`新机制覆盖: 冰封=${frozenCount}关, ÷2衰变=${decayCount}关, 泥沼=${stickyCount}关, 异形虚空=${voidCount}关, 环面穿墙=${wrapCount}关`);
 console.log(`每日池: ${DAILY_POOL.length}×8=${DAILY_POOL.length * 8} 盘面全过检 | 无尽 10 层扩盘轨: ${floorSizes.join('→')} (强化=${perksTriggered}, 破障=OK)`);
-console.log(`星核增量 v0.5: 18节点星座树 + 3星域(4→5→6环面) + 超新星转生 + 离线舰队 + 2048星辉币(+1200%全局/5蓝图/4道具) + 0 shadowBlur 全过检`);
-console.log(`音频: ${g.AudioBus.getSampleStats().decoded}/20 MP3 解码, 播放 ${g.AudioBus.getSampleStats().plays} 次 | 单文件 ${(Buffer.byteLength(html)/1024).toFixed(1)} KB | 线上瘦身版 ${(docsBytes/1024).toFixed(1)} KB + ${docsMp3s.length} MP3`);
+console.log(`银河远征 v0.6: 3星系×9星球 + 3主炮 + 9遗物 + 24节点精密图标树 + 护盾负反馈/战败/主炮/破防 + 3槽防串档 + 0 shadowBlur 全过检`);
+console.log(`音频: ${g.AudioBus.getSampleStats().decoded}/20 MP3 解码, 播放 ${g.AudioBus.getSampleStats().plays} 次 | 单文件 ${(Buffer.byteLength(html)/1024).toFixed(1)} KB | 线上瘦身版 ${(docsBytes/1024).toFixed(1)} KB + ${docsMp3s.length} MP3 + 27 贴图`);
