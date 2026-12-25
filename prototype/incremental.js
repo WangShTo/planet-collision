@@ -26,115 +26,361 @@
   var COL_VIOLET = "#B59CF2";
   var COL_DIM    = "rgba(202,220,244,0.62)";
 
-  /* ============ 3 大星系 × 9 颗差异化星球 ============ */
+  /* ============ 5 大星系 × 6 关 = 30 关差异化星域 + ∞ 无尽深空扇区 ============ */
   var GALAXIES = [
-    { id: 0, code: "I",   name: "开普勒锻炉带", short: "I 开普勒",   bgKey: "bg_g1", accent: "#E2B46A", subCol: "#F2CFA0", gateWorld: 2, worlds: [0, 1, 2], unlockDesc: "初始开放" },
-    { id: 1, code: "II",  name: "玄冰星环宙域", short: "II 玄冰环",  bgKey: "bg_g2", accent: "#7CC8F8", subCol: "#BAE0FF", gateWorld: 5, worlds: [3, 4, 5], unlockDesc: "解放 I-3 赫菲斯托斯熔核" },
-    { id: 2, code: "III", name: "深渊奇点星团", short: "III 深渊核", bgKey: "bg_g3", accent: "#B89CF5", subCol: "#DDD0FF", gateWorld: 8, worlds: [6, 7, 8], unlockDesc: "解放 II-3 零度天文台" }
+    { id: 0, bgIdx: 0, code: "I",   name: "启航锻炉带",   short: "I 启航",  bgKey: "bg_g1", accent: "#E2B46A", subCol: "#F2CFA0", gateWorld: 5,  worlds: [0, 1, 2, 3, 4, 5],       unlockDesc: "初始开放" },
+    { id: 1, bgIdx: 1, code: "II",  name: "玄冰折射环",   short: "II 玄冰", bgKey: "bg_g2", accent: "#7CC8F8", subCol: "#BAE0FF", gateWorld: 11, worlds: [6, 7, 8, 9, 10, 11],     unlockDesc: "通关 1-6 锻炉主核解锁" },
+    { id: 2, bgIdx: 2, code: "III", name: "衰变裂隙区",   short: "III 衰变",bgKey: "bg_g3", accent: "#E58066", subCol: "#FFD0C2", gateWorld: 17, worlds: [12, 13, 14, 15, 16, 17], unlockDesc: "通关 2-6 零度天文台解锁" },
+    { id: 3, bgIdx: 1, code: "IV",  name: "量子扩盘星域", short: "IV 量子", bgKey: "bg_g2", accent: "#68C4A8", subCol: "#B8F0DF", gateWorld: 23, worlds: [18, 19, 20, 21, 22, 23], unlockDesc: "通关 3-6 蚀日母核解锁" },
+    { id: 4, bgIdx: 2, code: "V",   name: "视界终局星海", short: "V 终局",  bgKey: "bg_g3", accent: "#B89CF5", subCol: "#DDD0FF", gateWorld: 29, worlds: [24, 25, 26, 27, 28, 29], unlockDesc: "通关 4-6 量子守望者解锁" }
+  ];
+
+  // S 形 6 星排布坐标（清晰无重叠，每颗均 ≥ 68px 逻辑点击区）
+  var MAP_POS_6 = [
+    { rx: 0.25, ry: 0.16 }, { rx: 0.75, ry: 0.19 },
+    { rx: 0.74, ry: 0.49 }, { rx: 0.26, ry: 0.52 },
+    { rx: 0.26, ry: 0.82 }, { rx: 0.74, ry: 0.85 }
   ];
 
   var WORLDS = [
-    // 星系 I · 开普勒锻炉带（上手、冲击波碎岩、折光拐弯）
+    // 星系 I · 启航锻炉带（5×5：序章引导 / 碎岩 / 折光镜 / 爆裂桶 / 四角回廊 / 守门核）
     {
-      id: 0, galaxy: 0, code: "I-1", name: "铁锈前哨", stars: 1,
+      id: 0, galaxy: 0, code: "1-1", name: "铁锈前哨", stars: 1,
       size: 5, wrap: false, bossKey: "boss_0", hasRing: false,
       trait: "×2 奇点增幅", traitTag: "×2 奇点增幅", env: "base",
       laserShapes: ["single", "pair"],
       guideTip: "滑入中央 ×2 奇点格合并可双倍轰击 Boss，躲开红框还奖 +15% 主炮。",
       bossHp: 220, atkPeriod: 5, baseFuel: 18,
-      firstDust: 30, firstStars: 2, colonyPerMin: 1.5,
+      firstDust: 35, firstStars: 2, colonyPerMin: 1.5,
       relicId: "combo_charge", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.27, ry: 0.34 }, color: "#DF8A56"
+      pos: MAP_POS_6[0], color: "#DF8A56"
     },
     {
-      id: 1, galaxy: 0, code: "I-2", name: "碎岩矿环", stars: 2,
+      id: 1, galaxy: 0, code: "1-2", name: "碎岩矿环", stars: 1,
       size: 5, wrap: false, bossKey: "boss_1", hasRing: true,
-      trait: "裂纹矿岩·冲击波", traitTag: "碎矿岩直砸Boss", env: "crack_ore",
+      trait: "裂纹矿岩·冲击波", traitTag: "碎岩直砸Boss", env: "crack_ore",
       laserShapes: ["scatter", "single", "pair"],
       guideTip: "在发光裂纹岩旁合成触发冲击波，或用 ≥4 星撞碎它，每碎一块直砸 Boss 35 伤！",
-      bossHp: 380, atkPeriod: 5, baseFuel: 18,
-      firstDust: 50, firstStars: 2, colonyPerMin: 3,
+      bossHp: 340, atkPeriod: 5, baseFuel: 18,
+      firstDust: 48, firstStars: 2, colonyPerMin: 2.5,
       relicId: "shield_nova", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.72, ry: 0.45 }, color: "#C8A67A"
+      pos: MAP_POS_6[1], color: "#C8A67A"
     },
     {
-      id: 2, galaxy: 0, code: "I-3", name: "赫菲斯托斯熔核", stars: 3, isGate: true,
+      id: 2, galaxy: 0, code: "1-3", name: "折光哨站", stars: 2,
       size: 5, wrap: false, bossKey: "boss_2", hasRing: true,
-      trait: "折光镜·双奇点", traitTag: "折光×1.5·守门核", env: "prism_forge",
-      laserShapes: ["lshape", "block2x2", "pair"],
+      trait: "折光镜·双奇点", traitTag: "折光×1.5·拐弯连合", env: "prism_forge",
+      laserShapes: ["pair", "diag", "single"],
       guideTip: "撞击斜向折光镜可 90° 拐弯打出长连合，折射攻击伤害额外 ×1.5！",
-      bossHp: 620, atkPeriod: 4, baseFuel: 19,
-      firstDust: 90, firstStars: 3, colonyPerMin: 5.5,
-      relicId: "forge_valve", unlockWeapon: "railgun", unlockGalaxy: 1,
-      pos: { rx: 0.46, ry: 0.69 }, color: "#E59852"
+      bossHp: 480, atkPeriod: 5, baseFuel: 19,
+      firstDust: 65, firstStars: 2, colonyPerMin: 4,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[2], color: "#E59852"
     },
-    // 星系 II · 玄冰星环宙域（磁滞破冰、虫洞穿行、异形镂空）
     {
-      id: 3, galaxy: 1, code: "II-1", name: "苍白冰卫星", stars: 3,
+      id: 3, galaxy: 0, code: "1-4", name: "爆岩熔沟", stars: 2,
+      size: 5, wrap: false, bossKey: "boss_0", hasRing: false,
+      trait: "爆裂桶·矿岩阵", traitTag: "爆裂桶3×3轰炸", env: "barrel_ore",
+      laserShapes: ["scatter", "block2x2", "pair"],
+      guideTip: "撞击红色爆裂桶可引爆 3×3 范围，连环震碎周围矿岩并直炸星核 14% 血！",
+      bossHp: 620, atkPeriod: 4, baseFuel: 19,
+      firstDust: 82, firstStars: 2, colonyPerMin: 5.5,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[3], color: "#D97548"
+    },
+    {
+      id: 4, galaxy: 0, code: "1-5", name: "棱镜回廊", stars: 3,
+      size: 5, wrap: false, bossKey: "boss_1", hasRing: true,
+      trait: "四角折光回环", traitTag: "四镜连折·充能包", env: "prism_ring",
+      laserShapes: ["lshape", "pair", "scatter"],
+      guideTip: "四角布置折光镜形成回环跑道，顺路吃掉充能包可快速蓄满脉冲主炮！",
+      bossHp: 780, atkPeriod: 4, baseFuel: 19,
+      firstDust: 105, firstStars: 3, colonyPerMin: 7,
+      relicId: "forge_valve", unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[4], color: "#E2B46A"
+    },
+    {
+      id: 5, galaxy: 0, code: "1-6", name: "锻炉主核", stars: 3, isGate: true,
+      size: 5, wrap: false, bossKey: "boss_2", hasRing: true,
+      trait: "碎岩×折光·守门", traitTag: "守门Boss·解星系II", env: "forge_gate",
+      laserShapes: ["cross", "lshape", "block2x2"],
+      guideTip: "综合折光镜、裂纹矿岩与双 ×2 奇点，击败即可解锁星系 II、穿刺磁轨炮与无尽扇区！",
+      bossHp: 960, atkPeriod: 4, baseFuel: 20,
+      firstDust: 140, firstStars: 3, colonyPerMin: 9.5,
+      relicId: null, unlockWeapon: "railgun", unlockGalaxy: 1,
+      pos: MAP_POS_6[5], color: "#F0A44A"
+    },
+
+    // 星系 II · 玄冰折射环（5×5：冰封破冰 / 量子虫洞 / 磁滞急停 / 双孤岛 / 十字镂空）
+    {
+      id: 6, galaxy: 1, code: "2-1", name: "苍白冰卫星", stars: 3,
       size: 5, wrap: false, bossKey: "boss_3", hasRing: false,
       trait: "冰封核·磁滞格", traitTag: "磁力急停·破冰爆伤", env: "frost_sticky",
       laserShapes: ["cross", "scatter", "pair"],
-      guideTip: "绿框磁力格可中途停球精准对齐；用同阶星撞碎冰封星核触发 +45 爆伤！",
-      bossHp: 960, atkPeriod: 5, baseFuel: 19,
-      firstDust: 140, firstStars: 3, colonyPerMin: 9,
+      guideTip: "绿框磁力格可中途停球精准对齐；用同阶星撞碎冰封星核触发 +75 破冰爆伤！",
+      bossHp: 1150, atkPeriod: 5, baseFuel: 20,
+      firstDust: 165, firstStars: 3, colonyPerMin: 12,
       relicId: "cryo_melt", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.28, ry: 0.35 }, color: "#8ED0FA"
+      pos: MAP_POS_6[0], color: "#8ED0FA"
     },
     {
-      id: 4, galaxy: 1, code: "II-2", name: "极光虫洞带", stars: 4,
+      id: 7, galaxy: 1, code: "2-2", name: "极光虫洞带", stars: 3,
       size: 5, wrap: false, bossKey: "boss_4", hasRing: true,
       trait: "成对量子虫洞", traitTag: "虫洞穿行·伤害×1.6", env: "portal_belt",
       laserShapes: ["diag", "pair", "scatter"],
       guideTip: "滑入蓝/橙虫洞会从配对出口高速穿出继续合并，穿洞伤害额外 ×1.6！",
-      bossHp: 1450, atkPeriod: 4, baseFuel: 20,
-      firstDust: 210, firstStars: 3, colonyPerMin: 14,
+      bossHp: 1380, atkPeriod: 4, baseFuel: 20,
+      firstDust: 195, firstStars: 3, colonyPerMin: 15,
       relicId: "twin_missile", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.73, ry: 0.44 }, color: "#68C9B0"
+      pos: MAP_POS_6[1], color: "#68C9B0"
     },
     {
-      id: 5, galaxy: 1, code: "II-3", name: "零度天文台", stars: 4, isGate: true,
+      id: 8, galaxy: 1, code: "2-3", name: "冰镜冰川", stars: 4,
+      size: 5, wrap: false, bossKey: "boss_5", hasRing: false,
+      trait: "冰封星×折光镜", traitTag: "折光撞冰·护盾补给", env: "frost_prism",
+      laserShapes: ["lshape", "scatter", "diag"],
+      guideTip: "借助折光镜绕道撞破高阶冰封星核，顺路拾取绿盾回复旗舰护盾。",
+      bossHp: 1620, atkPeriod: 4, baseFuel: 20,
+      firstDust: 230, firstStars: 3, colonyPerMin: 18,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[2], color: "#7CC8F8"
+    },
+    {
+      id: 9, galaxy: 1, code: "2-4", name: "黏滞矿场", stars: 4,
+      size: 5, wrap: false, bossKey: "boss_3", hasRing: true,
+      trait: "磁滞急停·爆岩", traitTag: "磁停控位·连环爆岩", env: "sticky_ore",
+      laserShapes: ["block2x2", "cross", "pair"],
+      guideTip: "利用磁力格半途刹车对齐红桶或裂纹矿岩，一口气炸碎整片矿带！",
+      bossHp: 1900, atkPeriod: 4, baseFuel: 21,
+      firstDust: 270, firstStars: 3, colonyPerMin: 22,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[3], color: "#60B5D6"
+    },
+    {
+      id: 10, galaxy: 1, code: "2-5", name: "虫洞裂谷", stars: 4,
+      size: 5, wrap: false, bossKey: "boss_4", hasRing: true,
+      trait: "双孤岛·虫洞桥", traitTag: "虚空断层·跨岛虫洞", env: "island_portal",
+      laserShapes: ["diag", "line", "scatter"],
+      guideTip: "中央深渊裂谷将星盘一分为二，必须通过量子虫洞跨岛汇合连击！",
+      bossHp: 2220, atkPeriod: 4, baseFuel: 21,
+      firstDust: 315, firstStars: 4, colonyPerMin: 26,
+      relicId: "cryo_cap", unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[4], color: "#58B8B0"
+    },
+    {
+      id: 11, galaxy: 1, code: "2-6", name: "零度天文台", stars: 4, isGate: true,
       size: 5, wrap: false, bossKey: "boss_5", hasRing: true,
-      trait: "十字镂空·折光", traitTag: "异形空洞·守门核", env: "void_prism",
+      trait: "十字镂空·守门", traitTag: "异形空洞·解星系III", env: "void_prism",
       laserShapes: ["cross", "line", "lshape"],
-      guideTip: "四角为深渊缺口地形，借中央折光镜可沿十字走廊反复连合！",
-      bossHp: 2150, atkPeriod: 4, baseFuel: 20,
-      firstDust: 320, firstStars: 4, colonyPerMin: 22,
-      relicId: "cryo_cap", unlockWeapon: "singularity_cannon", unlockGalaxy: 2,
-      pos: { rx: 0.48, ry: 0.69 }, color: "#7CC8F8"
+      guideTip: "四角镂空十字星盘，借折光镜沿主轴高速破冰连合，击败开启星系 III！",
+      bossHp: 2600, atkPeriod: 4, baseFuel: 21,
+      firstDust: 380, firstStars: 4, colonyPerMin: 32,
+      relicId: null, unlockWeapon: null, unlockGalaxy: 2,
+      pos: MAP_POS_6[5], color: "#88D4FF"
     },
-    // 星系 III · 深渊奇点星团（引力衰变、6×6 镜洞联动、终局穿边）
+
+    // 星系 III · 衰变裂隙区（5×5：÷2衰变 / L型空洞走廊 / 三机关混战 / 镜洞双乘 / 硬岩堡垒 / 守门核）
     {
-      id: 6, galaxy: 2, code: "III-1", name: "蚀日荒原", stars: 5,
+      id: 12, galaxy: 2, code: "3-1", name: "蚀日荒原", stars: 4,
       size: 5, wrap: false, bossKey: "boss_6", hasRing: false,
-      trait: "÷2衰变·虚空甲", traitTag: "÷2衰变·破防×2.4", env: "decay_void",
+      trait: "÷2衰变·裂纹岩", traitTag: "引力衰变÷2·反用凑对", env: "decay_void",
       laserShapes: ["block2x2", "scatter", "diag"],
-      guideTip: "避开 ÷2 衰变黑洞（或借它降阶凑对），触发 BREAK 破防可打出 ×2.4 暴击！",
-      bossHp: 3100, atkPeriod: 4, baseFuel: 21,
-      firstDust: 480, firstStars: 4, colonyPerMin: 34,
+      guideTip: "经过 ÷2 衰变格星球会降阶，可主动降阶凑同级或绕道碎岩触发高额破防！",
+      bossHp: 3000, atkPeriod: 4, baseFuel: 21,
+      firstDust: 440, firstStars: 4, colonyPerMin: 38,
       relicId: "break_heal", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.28, ry: 0.35 }, color: "#E06A54"
+      pos: MAP_POS_6[0], color: "#E06A54"
     },
     {
-      id: 7, galaxy: 2, code: "III-2", name: "量子镜界", stars: 5,
-      size: 6, wrap: false, bossKey: "boss_7", hasRing: true,
-      trait: "6×6 镜洞联动", traitTag: "6×6·折光×虫洞", env: "prism_portal_6x6",
+      id: 13, galaxy: 2, code: "3-2", name: "虚空走廊", stars: 4,
+      size: 5, wrap: false, bossKey: "boss_7", hasRing: true,
+      trait: "L形空洞·折光", traitTag: "异形走廊·折光穿射", env: "l_corridor",
+      laserShapes: ["lshape", "line", "pair"],
+      guideTip: "L 型深渊缺口压缩通道，把折光镜当作拐角加速器打出高阶连锁！",
+      bossHp: 3450, atkPeriod: 4, baseFuel: 22,
+      firstDust: 510, firstStars: 4, colonyPerMin: 44,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[1], color: "#D67A62"
+    },
+    {
+      id: 14, galaxy: 2, code: "3-3", name: "磁暴冰环", stars: 5,
+      size: 5, wrap: false, bossKey: "boss_6", hasRing: true,
+      trait: "冰封·磁滞·衰变", traitTag: "三重机关博弈", env: "frost_sticky_decay",
+      laserShapes: ["cross", "scatter", "block2x2"],
+      guideTip: "磁力格可帮你急停避开 ÷2 衰变裂隙，趁势撞破冰封星核引爆伤害！",
+      bossHp: 3950, atkPeriod: 4, baseFuel: 22,
+      firstDust: 590, firstStars: 4, colonyPerMin: 52,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[2], color: "#C87488"
+    },
+    {
+      id: 15, galaxy: 2, code: "3-4", name: "折光虫洞阵", stars: 5,
+      size: 5, wrap: false, bossKey: "boss_7", hasRing: false,
+      trait: "折光×虫洞双乘", traitTag: "×1.5折光 ×1.6虫洞", env: "prism_portal",
       laserShapes: ["diag", "lshape", "cross"],
-      guideTip: "6×6 超大盘面，组合折光镜与量子虫洞打出跨屏连锁打击！",
-      bossHp: 4600, atkPeriod: 4, baseFuel: 22,
-      firstDust: 720, firstStars: 5, colonyPerMin: 52,
+      guideTip: "先撞折光镜再穿量子虫洞，双重倍率叠乘可一发打掉 Boss 大截血条！",
+      bossHp: 4500, atkPeriod: 4, baseFuel: 22,
+      firstDust: 680, firstStars: 5, colonyPerMin: 60,
       relicId: "prism_amp", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.72, ry: 0.45 }, color: "#B89CF5"
+      pos: MAP_POS_6[3], color: "#C68AE8"
     },
     {
-      id: 8, galaxy: 2, code: "III-3", name: "视界母核 Ω", stars: 6, isGate: true,
-      size: 6, wrap: true, bossKey: "boss_8", hasRing: true,
-      trait: "穿边虫洞·终局", traitTag: "6×6穿边·全几何激光", env: "omega",
-      laserShapes: ["cross", "diag", "block2x2", "scatter", "line"],
-      guideTip: "6×6 外圈可穿边循环 + 中央虫洞与磁力格，终局 Boss 轮换全部几何激光！",
-      bossHp: 7200, atkPeriod: 3, baseFuel: 24,
-      firstDust: 1200, firstStars: 6, colonyPerMin: 85,
+      id: 16, galaxy: 2, code: "3-5", name: "陨星堡垒", stars: 5,
+      size: 5, wrap: false, bossKey: "boss_8", hasRing: true,
+      trait: "硬陨石·爆裂桶", traitTag: "≥8破硬岩·爆桶清场", env: "rock_fortress",
+      laserShapes: ["block2x2", "line", "scatter"],
+      guideTip: "硬陨石需要 ≥8 星撞碎，或用爆裂桶与主炮一口气清障开路！",
+      bossHp: 5150, atkPeriod: 4, baseFuel: 22,
+      firstDust: 780, firstStars: 5, colonyPerMin: 70,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[4], color: "#CC8C5A"
+    },
+    {
+      id: 17, galaxy: 2, code: "3-6", name: "蚀日母核", stars: 5, isGate: true,
+      size: 5, wrap: false, bossKey: "boss_6", hasRing: true,
+      trait: "衰变·虫洞·守门", traitTag: "守门核·解6×6与奇点炮", env: "eclipse_gate",
+      laserShapes: ["cross", "block2x2", "line", "diag"],
+      guideTip: "击破蚀日母核解锁 6×6 量子扩盘星域与终极主炮「重力奇点炮」！",
+      bossHp: 5900, atkPeriod: 4, baseFuel: 23,
+      firstDust: 920, firstStars: 5, colonyPerMin: 82,
+      relicId: null, unlockWeapon: "singularity_cannon", unlockGalaxy: 3,
+      pos: MAP_POS_6[5], color: "#F27D52"
+    },
+
+    // 星系 IV · 量子扩盘星域（首次全面升级 6×6 大盘 + 环面穿边初现！）
+    {
+      id: 18, galaxy: 3, code: "4-1", name: "广域星盘", stars: 5,
+      size: 6, wrap: false, bossKey: "boss_4", hasRing: false,
+      trait: "6×6 扩盘·双奇点", traitTag: "6×6超大盘·碎岩狂潮", env: "wide_6x6",
+      laserShapes: ["scatter", "cross", "pair"],
+      guideTip: "进入 6×6 超大星盘！宽阔滑道配合双 ×2 奇点与裂纹矿岩，连合更爽！",
+      bossHp: 6800, atkPeriod: 4, baseFuel: 23,
+      firstDust: 1080, firstStars: 5, colonyPerMin: 95,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[0], color: "#68C4A8"
+    },
+    {
+      id: 19, galaxy: 3, code: "4-2", name: "量子镜界", stars: 5,
+      size: 6, wrap: false, bossKey: "boss_7", hasRing: true,
+      trait: "6×6 镜洞联动", traitTag: "6×6·四折光×虫洞", env: "prism_portal_6x6",
+      laserShapes: ["diag", "lshape", "cross"],
+      guideTip: "6×6 盘面部署四角折光镜与成对虫洞，打出横跨全屏的多段弹射连合！",
+      bossHp: 7800, atkPeriod: 4, baseFuel: 23,
+      firstDust: 1260, firstStars: 5, colonyPerMin: 112,
       relicId: "dark_engine", unlockWeapon: null, unlockGalaxy: null,
-      pos: { rx: 0.48, ry: 0.69 }, color: "#E6B86C"
+      pos: MAP_POS_6[1], color: "#B89CF5"
+    },
+    {
+      id: 20, galaxy: 3, code: "4-3", name: "冰渊十字", stars: 5,
+      size: 6, wrap: false, bossKey: "boss_5", hasRing: true,
+      trait: "6×6 十字空洞冰阵", traitTag: "6×6镂空·破冰磁停", env: "frost_cross_6x6",
+      laserShapes: ["cross", "block2x2", "line"],
+      guideTip: "6×6 四角镂空十字星阵，借助磁力格稳停对齐三颗高阶冰封核心！",
+      bossHp: 8900, atkPeriod: 4, baseFuel: 23,
+      firstDust: 1460, firstStars: 5, colonyPerMin: 130,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[2], color: "#7CC8F8"
+    },
+    {
+      id: 21, galaxy: 3, code: "4-4", name: "衰变迷宫", stars: 5,
+      size: 6, wrap: false, bossKey: "boss_6", hasRing: false,
+      trait: "6×6 衰变×虫洞", traitTag: "穿洞绕衰变·爆裂桶", env: "decay_portal_6x6",
+      laserShapes: ["lshape", "scatter", "diag"],
+      guideTip: "利用成对虫洞跳过中路 ÷2 衰变带，或引爆桶清障一举破防！",
+      bossHp: 10200, atkPeriod: 4, baseFuel: 24,
+      firstDust: 1700, firstStars: 5, colonyPerMin: 150,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[3], color: "#E0846C"
+    },
+    {
+      id: 22, galaxy: 3, code: "4-5", name: "环面初现", stars: 6,
+      size: 6, wrap: true, bossKey: "boss_4", hasRing: true,
+      trait: "6×6 无墙环面穿边", traitTag: "穿边循环·双奇点", env: "wrap_intro_6x6",
+      laserShapes: ["diag", "line", "scatter"],
+      guideTip: "星盘四边现已开放环面穿边！星球滑出边界会从对侧高速穿回继续连合！",
+      bossHp: 11800, atkPeriod: 4, baseFuel: 24,
+      firstDust: 1980, firstStars: 6, colonyPerMin: 175,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[4], color: "#58D4C2"
+    },
+    {
+      id: 23, galaxy: 3, code: "4-6", name: "量子守望者", stars: 6, isGate: true,
+      size: 6, wrap: true, bossKey: "boss_7", hasRing: true,
+      trait: "6×6 穿边×镜洞守门", traitTag: "全形态激光·解星系V", env: "quantum_gate_6x6",
+      laserShapes: ["cross", "diag", "block2x2", "lshape", "line"],
+      guideTip: "穿边 + 折光 + 虫洞三核联动，击败量子守望者踏入终局星系 V！",
+      bossHp: 13600, atkPeriod: 3, baseFuel: 24,
+      firstDust: 2350, firstStars: 6, colonyPerMin: 205,
+      relicId: null, unlockWeapon: null, unlockGalaxy: 4,
+      pos: MAP_POS_6[5], color: "#9CD4F8"
+    },
+
+    // 星系 V · 视界终局星海（6×6 高阶全机关组合终极挑战）
+    {
+      id: 24, galaxy: 4, code: "5-1", name: "视界前锋", stars: 6,
+      size: 6, wrap: true, bossKey: "boss_3", hasRing: false,
+      trait: "穿边冰封·磁力阵", traitTag: "6×6穿边·破冰连爆", env: "horizon_frost_6x6",
+      laserShapes: ["cross", "block2x2", "scatter"],
+      guideTip: "外圈穿边绕背撞碎冰封高阶星，同时留心 2×2 与十字几何激光！",
+      bossHp: 15800, atkPeriod: 3, baseFuel: 24,
+      firstDust: 2750, firstStars: 6, colonyPerMin: 240,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[0], color: "#9CC4FA"
+    },
+    {
+      id: 25, galaxy: 4, code: "5-2", name: "裂星回廊", stars: 6,
+      size: 6, wrap: false, bossKey: "boss_8", hasRing: true,
+      trait: "6×6 双孤岛·爆岩", traitTag: "虚空双岛·虫洞爆破", env: "twin_island_6x6",
+      laserShapes: ["scatter", "line", "diag"],
+      guideTip: "6×6 双孤岛地形，借虫洞把高阶星送过虚空深渊直炸裂纹矿岩群！",
+      bossHp: 18400, atkPeriod: 3, baseFuel: 25,
+      firstDust: 3250, firstStars: 6, colonyPerMin: 280,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[1], color: "#C8A0F5"
+    },
+    {
+      id: 26, galaxy: 4, code: "5-3", name: "折光衰变域", stars: 6,
+      size: 6, wrap: false, bossKey: "boss_6", hasRing: true,
+      trait: "6×6 折光×衰变桶", traitTag: "精准折光·规避衰变", env: "prism_decay_6x6",
+      laserShapes: ["diag", "lshape", "block2x2"],
+      guideTip: "利用折光棱镜把滑行路线精准折离 ÷2 衰变区，同时撞爆战术桶！",
+      bossHp: 21500, atkPeriod: 3, baseFuel: 25,
+      firstDust: 3850, firstStars: 6, colonyPerMin: 330,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[2], color: "#E8826E"
+    },
+    {
+      id: 27, galaxy: 4, code: "5-4", name: "陨冰混合带", stars: 6,
+      size: 6, wrap: false, bossKey: "boss_5", hasRing: false,
+      trait: "硬岩·冰封·虫洞", traitTag: "破冰破岩·双奇点", env: "fortress_frost_6x6",
+      laserShapes: ["block2x2", "cross", "line"],
+      guideTip: "硬陨石与冰封星交织，用重力奇点炮或穿刺磁轨炮一口气劈开阵线！",
+      bossHp: 25200, atkPeriod: 3, baseFuel: 25,
+      firstDust: 4600, firstStars: 6, colonyPerMin: 390,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[3], color: "#A2B8F8"
+    },
+    {
+      id: 28, galaxy: 4, code: "5-5", name: "奇点深渊", stars: 6,
+      size: 6, wrap: true, bossKey: "boss_7", hasRing: true,
+      trait: "穿边·衰变·折光", traitTag: "全地形高压试炼", env: "abyss_wrap_6x6",
+      laserShapes: ["cross", "line", "block2x2", "diag"],
+      guideTip: "环面穿边叠加折光、衰变与磁停，步步精算即可打出破万核爆！",
+      bossHp: 29800, atkPeriod: 3, baseFuel: 26,
+      firstDust: 5500, firstStars: 7, colonyPerMin: 460,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[4], color: "#C690FA"
+    },
+    {
+      id: 29, galaxy: 4, code: "5-6", name: "视界母核 Ω", stars: 6, isGate: true,
+      size: 6, wrap: true, bossKey: "boss_8", hasRing: true,
+      trait: "穿边全机关·终局", traitTag: "终极Boss·全8种激光", env: "omega",
+      laserShapes: ["cross", "diag", "block2x2", "scatter", "line", "lshape"],
+      guideTip: "30 关压轴终局：穿边 + 虫洞 + 折光 + 磁停 + 全几何激光轮换，通关直奔无限深空！",
+      bossHp: 36000, atkPeriod: 3, baseFuel: 26,
+      firstDust: 7200, firstStars: 8, colonyPerMin: 600,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      pos: MAP_POS_6[5], color: "#E6B86C"
     }
   ];
 
@@ -453,6 +699,9 @@
       relicsEquipped: [],
       weaponsUnlocked: { pulse_cannon: 1 },
       weaponEquipped: "pulse_cannon",
+      tutDone: 0,
+      endlessSector: 1,
+      endlessBest: 0,
       lastOnlineAt: Date.now()
     };
   }
@@ -466,8 +715,8 @@
       if (typeof raw.prestigeCount === "number") d.prestigeCount = Math.max(0, raw.prestigeCount | 0);
       if (typeof raw.trialStars === "number") d.trialStars = Math.max(0, Math.floor(raw.trialStars));
       if (typeof raw.syncedCampaignStars === "number") d.syncedCampaignStars = Math.max(0, raw.syncedCampaignStars | 0);
-      if (typeof raw.zone === "number") d.zone = Math.max(1, Math.min(3, raw.zone | 0));
-      if (typeof raw.galaxyIdx === "number") d.galaxyIdx = Math.max(0, Math.min(2, raw.galaxyIdx | 0));
+      if (typeof raw.zone === "number") d.zone = Math.max(1, Math.min(GALAXIES.length, raw.zone | 0));
+      if (typeof raw.galaxyIdx === "number") d.galaxyIdx = Math.max(0, Math.min(GALAXIES.length - 1, raw.galaxyIdx | 0));
       if (typeof raw.worldIdx === "number") d.worldIdx = Math.max(0, Math.min(WORLDS.length - 1, raw.worldIdx | 0));
       if (typeof raw.runs === "number") d.runs = Math.max(0, raw.runs | 0);
       if (typeof raw.bestRunDust === "number") d.bestRunDust = Math.max(0, Math.floor(raw.bestRunDust));
@@ -513,6 +762,9 @@
       if (typeof raw.weaponEquipped === "string" && d.weaponsUnlocked[raw.weaponEquipped]) {
         d.weaponEquipped = raw.weaponEquipped;
       }
+      if (raw.tutDone || (d.liberated && d.liberated[0]) || d.runs > 0) d.tutDone = 1;
+      if (typeof raw.endlessSector === "number") d.endlessSector = Math.max(1, raw.endlessSector | 0);
+      if (typeof raw.endlessBest === "number") d.endlessBest = Math.max(0, raw.endlessBest | 0);
       if (typeof raw.lastOnlineAt === "number" && raw.lastOnlineAt > 0) d.lastOnlineAt = raw.lastOnlineAt;
     }
     var cStars = Math.max(0, campaignTotalStars | 0);
@@ -526,7 +778,7 @@
   function compactIncForCookie(inc) {
     if (!inc) return null;
     var libMask = 0;
-    for (var wi = 0; wi < WORLDS.length; wi++) if (inc.liberated && inc.liberated[wi]) libMask |= (1 << wi);
+    for (var wi = 0; wi < WORLDS.length && wi < 30; wi++) if (inc.liberated && inc.liberated[wi]) libMask = (libMask | (1 << wi)) >>> 0;
     var relMask = 0;
     for (var ri = 0; ri < RELICS.length; ri++) if (inc.relicsUnlocked && inc.relicsUnlocked[RELICS[ri].id]) relMask |= (1 << ri);
     var wpnMask = 0;
@@ -537,6 +789,7 @@
       r: inc.runs, br: inc.bestRunDust, ck: inc.coreKills,
       n: inc.nodes, bp: inc.blueprints, it: inc.items,
       lm: libMask, rm: relMask, wm: wpnMask, we: inc.weaponEquipped, re: inc.relicsEquipped,
+      tdn: inc.tutDone ? 1 : 0, es: inc.endlessSector || 1, eb: inc.endlessBest || 0,
       at: Object.keys(inc.atlas || {}).length, lo: inc.lastOnlineAt
     };
   }
@@ -547,8 +800,8 @@
     var atCnt = Math.min(ATLAS_TIERS.length, Math.max(2, c.at | 0));
     for (var i = 0; i < atCnt; i++) atlas[String(ATLAS_TIERS[i].v)] = 1;
     var liberated = {}, relicsUnlocked = {}, weaponsUnlocked = { pulse_cannon: 1 };
-    var lm = c.lm | 0, rm = c.rm | 0, wm = c.wm | 0;
-    for (var wi = 0; wi < WORLDS.length; wi++) if (lm & (1 << wi)) liberated[wi] = 1;
+    var lm = (c.lm >>> 0), rm = c.rm | 0, wm = c.wm | 0;
+    for (var wi = 0; wi < WORLDS.length && wi < 30; wi++) if ((lm & (1 << wi)) !== 0) liberated[wi] = 1;
     for (var ri = 0; ri < RELICS.length; ri++) if (rm & (1 << ri)) relicsUnlocked[RELICS[ri].id] = 1;
     for (var pi = 0; pi < WEAPONS.length; pi++) if (wm & (1 << pi)) weaponsUnlocked[WEAPONS[pi].id] = 1;
     return normalizeIncData({
@@ -558,6 +811,7 @@
       nodes: c.n, blueprints: c.bp, items: c.it,
       liberated: liberated, relicsUnlocked: relicsUnlocked, relicsEquipped: c.re || [],
       weaponsUnlocked: weaponsUnlocked, weaponEquipped: c.we || "pulse_cannon",
+      tutDone: c.tdn ? 1 : 0, endlessSector: c.es || 1, endlessBest: c.eb || 0,
       atlas: atlas, lastOnlineAt: c.lo
     }, campaignTotalStars);
   }
@@ -619,22 +873,37 @@
   function getUnlockedGalaxies() {
     var inc = getInc();
     var g = 1;
-    if (inc.liberated && inc.liberated[2]) g = 2;
-    if (inc.liberated && inc.liberated[5]) g = 3;
+    for (var gi = 0; gi < GALAXIES.length - 1; gi++) {
+      var gate = GALAXIES[gi].gateWorld;
+      if (inc.liberated && inc.liberated[gate]) g = gi + 2;
+      else break;
+    }
     return g;
+  }
+
+  function needsPrologue() {
+    var inc = getInc();
+    return !(inc.tutDone || (inc.liberated && inc.liberated[0]) || (inc.runs | 0) > 0);
+  }
+
+  function isEndlessUnlocked() {
+    var inc = getInc();
+    return !!(inc.liberated && inc.liberated[GALAXIES[0].gateWorld]);
+  }
+
+  function getFrontierWorldIdx() {
+    var inc = getInc();
+    for (var i = 0; i < WORLDS.length; i++) {
+      if (isWorldUnlocked(i) && !(inc.liberated && inc.liberated[i])) return i;
+    }
+    return -1;
   }
 
   function isWorldUnlocked(wIdx) {
     if (wIdx <= 0) return true;
-    var w = WORLDS[wIdx];
-    if (!w) return false;
+    if (wIdx >= WORLDS.length) return false;
     var inc = getInc();
-    if (w.galaxy >= getUnlockedGalaxies()) return false;
-    var g = GALAXIES[w.galaxy];
-    var posInGal = g.worlds.indexOf(wIdx);
-    if (posInGal <= 0) return true;
-    var prevId = g.worlds[posInGal - 1];
-    return !!(inc.liberated && inc.liberated[prevId]);
+    return !!(inc.liberated && inc.liberated[wIdx - 1]);
   }
 
   function getUnlockedZones() { return getUnlockedGalaxies(); }
@@ -1065,26 +1334,32 @@
     return true;
   }
 
-  function startMiningRun(worldOrZone, forceGuide) {
+  function startMiningRun(worldOrZone, forceGuide, customWorld) {
     var inc = getInc();
     var wIdx = inc.worldIdx | 0;
-    if (typeof worldOrZone === "number") {
-      if (worldOrZone >= 0 && worldOrZone < WORLDS.length && isWorldUnlocked(worldOrZone)) {
-        wIdx = worldOrZone;
-      } else if (worldOrZone >= 1 && worldOrZone <= 3) {
-        var g = Math.min(getUnlockedGalaxies() - 1, worldOrZone - 1);
-        wIdx = GALAXIES[g].worlds[0];
+    var world = null;
+    if (customWorld) {
+      world = customWorld;
+      wIdx = -1;
+    } else {
+      if (typeof worldOrZone === "number") {
+        if (worldOrZone >= 0 && worldOrZone < WORLDS.length && isWorldUnlocked(worldOrZone)) {
+          wIdx = worldOrZone;
+        } else if (worldOrZone >= 1 && worldOrZone <= GALAXIES.length) {
+          var g = Math.min(getUnlockedGalaxies() - 1, worldOrZone - 1);
+          wIdx = GALAXIES[g].worlds[0];
+        }
       }
+      if (!isWorldUnlocked(wIdx)) wIdx = 0;
+      inc.worldIdx = wIdx;
+      inc.galaxyIdx = WORLDS[wIdx].galaxy;
+      inc.zone = inc.galaxyIdx + 1;
+      world = WORLDS[wIdx];
     }
-    if (!isWorldUnlocked(wIdx)) wIdx = 0;
-    inc.worldIdx = wIdx;
-    inc.galaxyIdx = WORLDS[wIdx].galaxy;
-    inc.zone = inc.galaxyIdx + 1;
-    var world = WORLDS[wIdx];
     var n = world.size;
     var maxShield = Math.min(5, 3 + nLv("shield_max"));
     var maxFuel = world.baseFuel + nLv("fuel_cap") * 2;
-    var hpScale = 1 + (inc.liberated && inc.liberated[wIdx] ? 0.15 : 0);
+    var hpScale = (!customWorld && inc.liberated && inc.liberated[wIdx]) ? 1.15 : 1.0;
     var bossMaxHp = Math.round(world.bossHp * hpScale);
 
     var grid = makeEmpty2D(n, 0);
@@ -1095,9 +1370,9 @@
     var decay = makeEmpty2D(n, 0);
     var portal = makeEmpty2D(n, 0);
 
-    var isTutorial = (wIdx === 0 && (inc.runs === 0 || !!forceGuide));
+    var isTutorial = (!customWorld && wIdx === 0 && (needsPrologue() || !!forceGuide));
 
-    // 各星球专属 80 关创意地形（每关一眼可见的鲜明差异！）
+    // 各星球专属 80 关创意地形（30 关 + 无尽扇区全覆盖，每关一眼可见鲜明机制差异！）
     if (world.env === "base") {
       sing[isTutorial ? 1 : 2][isTutorial ? 1 : 2] = 1;
     } else if (world.env === "crack_ore") {
@@ -1110,42 +1385,146 @@
       sing[2][3] = 1;
       grid[0][0] = INC_PRISM_S;
       grid[0][4] = INC_PRISM_B;
+    } else if (world.env === "barrel_ore") {
+      sing[2][2] = 1;
+      grid[1][1] = INC_CRACK_ROCK; grid[1][3] = INC_CRACK_ROCK;
+      grid[3][1] = INC_CRACK_ROCK; grid[3][3] = INC_CRACK_ROCK;
+      grid[2][1] = INC_PICK_BARREL;
+      grid[0][2] = INC_ROCK;
+    } else if (world.env === "prism_ring") {
+      sing[2][2] = 1;
+      grid[0][0] = INC_PRISM_S; grid[0][4] = INC_PRISM_B;
+      grid[4][0] = INC_PRISM_B; grid[4][4] = INC_PRISM_S;
+      grid[2][0] = INC_PICK_CHARGE;
+    } else if (world.env === "forge_gate") {
+      sing[1][2] = 1; sing[3][2] = 1;
+      grid[0][0] = INC_PRISM_S; grid[4][4] = INC_PRISM_S;
+      grid[2][1] = INC_CRACK_ROCK; grid[2][3] = INC_CRACK_ROCK;
+      grid[2][2] = INC_PICK_BARREL;
     } else if (world.env === "frost_sticky") {
       sing[2][2] = 1;
-      sticky[1][2] = 1;
-      sticky[3][2] = 1;
+      sticky[1][2] = 1; sticky[3][2] = 1;
       grid[2][1] = 8; frozen[2][1] = 99;
       grid[2][3] = 4; frozen[2][3] = 99;
     } else if (world.env === "portal_belt") {
       sing[1][3] = 1;
-      portal[1][1] = 1;
-      portal[3][3] = 2;
+      portal[1][1] = 1; portal[3][3] = 2;
+    } else if (world.env === "frost_prism") {
+      sing[2][2] = 1;
+      grid[0][0] = INC_PRISM_S; grid[0][4] = INC_PRISM_B;
+      grid[1][2] = 8; frozen[1][2] = 99;
+      grid[3][2] = 4; frozen[3][2] = 99;
+      grid[4][2] = INC_PICK_SHIELD;
+    } else if (world.env === "sticky_ore") {
+      sing[2][2] = 1;
+      sticky[2][1] = 1; sticky[2][3] = 1;
+      grid[1][1] = INC_CRACK_ROCK; grid[1][3] = INC_CRACK_ROCK;
+      grid[3][2] = INC_CRACK_ROCK;
+      grid[1][2] = INC_PICK_BARREL;
+    } else if (world.env === "island_portal") {
+      grid[2][0] = INC_VOID; grid[2][1] = INC_VOID; grid[2][2] = INC_VOID; grid[2][3] = INC_VOID; grid[2][4] = INC_VOID;
+      portal[1][1] = 1; portal[3][3] = 2;
+      sing[0][3] = 1; sing[4][1] = 1;
     } else if (world.env === "void_prism") {
       grid[0][0] = INC_VOID; grid[0][4] = INC_VOID;
       grid[4][0] = INC_VOID; grid[4][4] = INC_VOID;
-      grid[0][2] = INC_PRISM_S;
-      grid[4][2] = INC_PRISM_B;
+      grid[0][2] = INC_PRISM_S; grid[4][2] = INC_PRISM_B;
+      grid[2][1] = 8; frozen[2][1] = 99;
       sing[2][2] = 1;
     } else if (world.env === "decay_void") {
       sing[2][2] = 1;
-      decay[2][1] = 1;
-      decay[2][3] = 1;
-      grid[1][2] = INC_CRACK_ROCK;
-      grid[3][2] = INC_CRACK_ROCK;
+      decay[2][1] = 1; decay[2][3] = 1;
+      grid[1][2] = INC_CRACK_ROCK; grid[3][2] = INC_CRACK_ROCK;
+    } else if (world.env === "l_corridor") {
+      grid[0][3] = INC_VOID; grid[0][4] = INC_VOID;
+      grid[1][3] = INC_VOID; grid[1][4] = INC_VOID;
+      grid[2][0] = INC_PRISM_B; grid[4][4] = INC_PRISM_S;
+      sing[2][2] = 1; sing[4][2] = 1;
+    } else if (world.env === "frost_sticky_decay") {
+      sing[2][2] = 1;
+      sticky[1][2] = 1; sticky[3][2] = 1;
+      decay[2][0] = 1; decay[2][4] = 1;
+      grid[2][1] = 8; frozen[2][1] = 99;
+      grid[2][3] = 8; frozen[2][3] = 99;
+    } else if (world.env === "prism_portal") {
+      sing[2][2] = 1;
+      grid[0][4] = INC_PRISM_B; grid[4][0] = INC_PRISM_S;
+      portal[1][1] = 1; portal[3][3] = 2;
+    } else if (world.env === "rock_fortress") {
+      sing[2][2] = 1;
+      grid[1][1] = INC_ROCK; grid[3][3] = INC_ROCK;
+      grid[1][3] = INC_CRACK_ROCK; grid[3][1] = INC_CRACK_ROCK;
+      grid[2][1] = INC_PICK_BARREL; grid[2][3] = INC_PICK_CHARGE;
+    } else if (world.env === "eclipse_gate") {
+      grid[0][0] = INC_VOID; grid[4][4] = INC_VOID;
+      decay[1][3] = 1; decay[3][1] = 1;
+      portal[1][1] = 1; portal[3][3] = 2;
+      sing[2][2] = 1;
+      grid[0][4] = INC_PRISM_B;
+    } else if (world.env === "wide_6x6") {
+      sing[1][1] = 1; sing[4][4] = 1;
+      grid[2][2] = INC_CRACK_ROCK; grid[2][3] = INC_CRACK_ROCK;
+      grid[3][2] = INC_CRACK_ROCK; grid[3][3] = INC_CRACK_ROCK;
+      grid[1][4] = INC_PICK_BARREL;
     } else if (world.env === "prism_portal_6x6") {
-      grid[0][5] = INC_PRISM_B;
-      grid[5][0] = INC_PRISM_S;
-      portal[1][1] = 1;
-      portal[4][4] = 2;
-      sing[1][4] = 1;
-      sing[4][1] = 1;
+      grid[0][0] = INC_PRISM_S; grid[0][5] = INC_PRISM_B;
+      grid[5][0] = INC_PRISM_S; grid[5][5] = INC_PRISM_B;
+      portal[1][1] = 1; portal[4][4] = 2;
+      sing[1][4] = 1; sing[4][1] = 1;
+    } else if (world.env === "frost_cross_6x6") {
+      grid[0][0] = INC_VOID; grid[0][5] = INC_VOID; grid[5][0] = INC_VOID; grid[5][5] = INC_VOID;
+      sticky[2][2] = 1; sticky[3][3] = 1;
+      grid[1][3] = 8; frozen[1][3] = 99;
+      grid[3][1] = 8; frozen[3][1] = 99;
+      grid[4][3] = 4; frozen[4][3] = 99;
+      sing[2][3] = 1; sing[3][2] = 1;
+    } else if (world.env === "decay_portal_6x6") {
+      decay[2][2] = 1; decay[2][3] = 1; decay[3][2] = 1; decay[3][3] = 1;
+      portal[1][1] = 1; portal[4][4] = 2;
+      sing[1][4] = 1; sing[4][1] = 1;
+      grid[0][3] = INC_PICK_BARREL;
+    } else if (world.env === "wrap_intro_6x6") {
+      sing[1][1] = 1; sing[4][4] = 1;
+      grid[2][1] = INC_CRACK_ROCK; grid[3][4] = INC_CRACK_ROCK;
+      grid[1][4] = INC_CRACK_ROCK;
+    } else if (world.env === "quantum_gate_6x6") {
+      grid[0][5] = INC_PRISM_B; grid[5][0] = INC_PRISM_S;
+      portal[1][1] = 1; portal[4][4] = 2;
+      sing[2][2] = 1; sing[3][3] = 1;
+      grid[2][4] = INC_PICK_CHARGE;
+    } else if (world.env === "horizon_frost_6x6") {
+      sing[1][4] = 1; sing[4][1] = 1;
+      sticky[2][2] = 1; sticky[3][3] = 1;
+      grid[1][1] = 8; frozen[1][1] = 99;
+      grid[4][4] = 8; frozen[4][4] = 99;
+      grid[2][4] = 4; frozen[2][4] = 99;
+    } else if (world.env === "twin_island_6x6") {
+      for (var vx = 0; vx < 6; vx++) grid[2][vx] = INC_VOID;
+      portal[1][1] = 1; portal[4][4] = 2;
+      grid[1][4] = INC_CRACK_ROCK; grid[4][1] = INC_CRACK_ROCK;
+      grid[3][2] = INC_PICK_BARREL;
+      sing[0][3] = 1; sing[5][2] = 1;
+    } else if (world.env === "prism_decay_6x6") {
+      grid[0][0] = INC_PRISM_S; grid[0][5] = INC_PRISM_B; grid[5][5] = INC_PRISM_S;
+      decay[2][1] = 1; decay[3][4] = 1;
+      grid[2][3] = INC_PICK_BARREL;
+      sing[1][2] = 1; sing[4][3] = 1;
+    } else if (world.env === "fortress_frost_6x6") {
+      grid[1][2] = INC_ROCK; grid[4][3] = INC_ROCK;
+      grid[2][1] = 8; frozen[2][1] = 99;
+      grid[3][4] = 8; frozen[3][4] = 99;
+      portal[1][4] = 1; portal[4][1] = 2;
+      sing[2][2] = 1; sing[3][3] = 1;
+    } else if (world.env === "abyss_wrap_6x6") {
+      grid[0][5] = INC_PRISM_B; grid[5][0] = INC_PRISM_S;
+      decay[2][2] = 1; decay[3][3] = 1;
+      sticky[1][4] = 1; sticky[4][1] = 1;
+      sing[1][1] = 1; sing[4][4] = 1;
     } else if (world.env === "omega") {
-      portal[2][2] = 1;
-      portal[3][3] = 2;
-      sing[1][1] = 1;
-      sing[4][4] = 1;
-      sticky[1][4] = 1;
-      sticky[4][1] = 1;
+      portal[2][2] = 1; portal[3][3] = 2;
+      grid[0][5] = INC_PRISM_B; grid[5][0] = INC_PRISM_S;
+      sing[1][1] = 1; sing[4][4] = 1;
+      sticky[1][4] = 1; sticky[4][1] = 1;
     }
 
     // 通用科技 / 蓝图加成（不覆盖特殊机关格）
@@ -1199,24 +1578,29 @@
       deadlocked: false,
       idleSec: 0,
       hintMove: null,
+      isPrologue: isTutorial,
       guideStep: isTutorial ? 1 : 0,
-      guideTarget: isTutorial ? { from: { x: 0, y: 1 }, to: { x: 2, y: 1 }, dir: "right" } : null,
+      guideAge: 0,
+      guideNudgeT: 0,
+      guideTarget: isTutorial ? { from: { x: 0, y: 1 }, to: { x: 2, y: 1 }, dir: "right", focus: [{ x: 0, y: 1 }, { x: 1, y: 1 }, { x: 2, y: 1 }] } : null,
       firstClearReward: null,
       toast: null,
       placedPrisms: 0,
       prismPlaceMode: false
     };
 
-    // 开局布子：首局 3 步交互引导固定清晰好盘（1步2连合重创→2步出红框完美闪避→3步主炮满能斩杀！）
+    // 开局布子：首局 3 步固定序章（1步纯合星过×2奇点，无红框干扰→2步固定亮红框+慢速闪避引导→3步满能主炮斩杀→进舰桥主界面）
     if (isTutorial) {
       grid[1][0] = 2; grid[1][1] = 2; grid[1][2] = 4; grid[1][3] = 2;
       grid[3][2] = 2; grid[3][3] = 2; grid[3][4] = 8;
-      grid[2][4] = 4; grid[4][1] = 4; grid[0][3] = 2;
-      run.bossCd = 3;
-      run.dangerZone = { shape: "single", label: "单点激光", cells: [{ x: 2, y: 3 }] };
+      grid[2][4] = 4; grid[4][1] = 4;
+      run.bossCd = 5;
+      run.dangerZone = null;
     } else {
       var initVals = [2, 2, 4, 4, 2, 4, 2, 8];
-      if (world.env === "frost_sticky") initVals = [2, 2, 4, 4, 8, 2]; // 已有 8 和 4 冰封星
+      if (world.env === "frost_sticky" || world.env === "frost_prism" || world.env === "frost_sticky_decay" || world.env === "frost_cross_6x6" || world.env === "horizon_frost_6x6" || world.env === "fortress_frost_6x6") {
+        initVals = [2, 2, 4, 4, 8, 2];
+      }
       if (n >= 6) initVals.push(4, 8, 2);
       for (var iv = 0; iv < initVals.length; iv++) spawnOneTile(run, initVals[iv]);
       run.dangerZone = pickDangerZone(n, world, null, grid);
@@ -1246,6 +1630,62 @@
     updateLayout();
     host.wakeLoop(1200);
     return run;
+  }
+
+  // ∞ 无尽深空远征（通关 1-6 解锁，永不封顶，轮换全部 80 关创意地形 + 5×5→6×6 + 穿边 + 全几何激光）
+  var ENDLESS_TEMPLATES = [
+    { env: "crack_ore",        size: 5, wrap: false, bossKey: "boss_1", trait: "碎岩冲击波",   traitTag: "碎岩直砸Boss" },
+    { env: "prism_ring",       size: 5, wrap: false, bossKey: "boss_2", trait: "四角折光回廊", traitTag: "折光×1.5连合" },
+    { env: "frost_sticky",     size: 5, wrap: false, bossKey: "boss_3", trait: "冰封·磁力停",  traitTag: "破冰爆伤·磁停" },
+    { env: "portal_belt",      size: 5, wrap: false, bossKey: "boss_4", trait: "成对量子虫洞", traitTag: "虫洞穿行×1.6" },
+    { env: "decay_void",       size: 5, wrap: false, bossKey: "boss_6", trait: "引力衰变÷2",   traitTag: "÷2衰变·碎岩" },
+    { env: "wide_6x6",         size: 6, wrap: false, bossKey: "boss_5", trait: "6×6 广域碎岩", traitTag: "6×6超大盘" },
+    { env: "prism_portal_6x6", size: 6, wrap: false, bossKey: "boss_7", trait: "6×6 镜洞双乘", traitTag: "6×6折光×虫洞" },
+    { env: "wrap_intro_6x6",   size: 6, wrap: true,  bossKey: "boss_4", trait: "6×6 环面穿边", traitTag: "穿边循环连合" },
+    { env: "frost_cross_6x6",  size: 6, wrap: false, bossKey: "boss_5", trait: "6×6 冰渊十字", traitTag: "镂空十字·破冰" },
+    { env: "omega",            size: 6, wrap: true,  bossKey: "boss_8", trait: "6×6 全机关混战", traitTag: "穿边·虫洞·折光" }
+  ];
+
+  function startEndlessRun(sectorOverride) {
+    var inc = getInc();
+    var sec = Math.max(1, (typeof sectorOverride === "number" ? sectorOverride : (inc.endlessSector || 1)) | 0);
+    inc.endlessSector = sec;
+    var tpl = sec <= 3
+      ? ENDLESS_TEMPLATES[(sec - 1) % 5]
+      : ENDLESS_TEMPLATES[5 + ((sec - 4) % 5)];
+    var galIdx = (sec - 1) % GALAXIES.length;
+    var synWorld = {
+      id: 1000 + sec,
+      galaxy: galIdx,
+      code: "∞-" + sec,
+      name: "无尽扇区 S" + sec,
+      stars: 6,
+      size: tpl.size,
+      wrap: sec >= 5 ? tpl.wrap : false,
+      bossKey: tpl.bossKey,
+      hasRing: sec % 2 === 0,
+      trait: tpl.trait,
+      traitTag: tpl.traitTag,
+      env: tpl.env,
+      laserShapes: ["single", "pair", "scatter", "block2x2", "lshape", "diag", "cross", "line"],
+      guideTip: "无尽扇区无限递增：善用本扇区机关与主炮，持续刷新最高扇区记录！",
+      bossHp: Math.round(750 * Math.pow(1.24, Math.min(28, sec - 1))),
+      atkPeriod: sec >= 8 ? 3 : 4,
+      baseFuel: sec >= 4 ? 22 : 20,
+      firstDust: Math.round(110 * Math.pow(1.16, Math.min(28, sec - 1))),
+      firstStars: (sec % 3 === 0) ? 3 : 2,
+      colonyPerMin: 0,
+      relicId: null, unlockWeapon: null, unlockGalaxy: null,
+      color: GALAXIES[galIdx].accent
+    };
+    var rObj = startMiningRun(0, false, synWorld);
+    if (rObj) {
+      rObj.isEndless = true;
+      rObj.endlessSector = sec;
+      rObj.worldIdx = -1;
+      rObj.world = synWorld;
+    }
+    return rObj;
   }
 
   function recordAtlas(v) {
@@ -1585,31 +2025,51 @@
     inc.coreKills = (inc.coreKills | 0) + 1;
 
     var w = run.world;
-    var firstClear = !(inc.liberated && inc.liberated[w.id]);
-    // 收敛后收益：首通给足 100% firstDust，复刷给 30%
-    var clearBonus = Math.round(w.firstDust * (firstClear ? 1.0 : 0.30) * Math.min(2.2, 0.75 + getMultipliers().total * 0.25));
+    var firstClear = run.isEndless ? true : !(inc.liberated && inc.liberated[w.id]);
+    // 收敛后收益：首通给足 100% firstDust，复刷给 35%
+    var clearBonus = Math.round(w.firstDust * (firstClear ? 1.0 : 0.35) * Math.min(2.2, 0.75 + getMultipliers().total * 0.25));
     run.dustEarned += clearBonus;
     inc.dust += run.dustEarned;
     inc.totalDust += run.dustEarned;
     if (run.dustEarned > (inc.bestRunDust || 0)) inc.bestRunDust = run.dustEarned;
 
-    var reward = { firstClear: firstClear, stars: 0, relic: null, weapon: null, galaxy: null };
-    if (firstClear) {
-      inc.liberated[w.id] = 1;
+    var reward = { firstClear: firstClear, stars: 0, relic: null, weapon: null, galaxy: null, nextWorld: null, unlockedEndless: false };
+    if (run.isEndless) {
+      var secDone = run.endlessSector | 0;
+      if (secDone > (inc.endlessBest | 0)) inc.endlessBest = secDone;
+      inc.endlessSector = secDone + 1;
       inc.trialStars = (inc.trialStars | 0) + w.firstStars;
       reward.stars = w.firstStars;
-      if (w.relicId && !inc.relicsUnlocked[w.relicId]) {
-        inc.relicsUnlocked[w.relicId] = 1;
-        if (inc.relicsEquipped.length < getRelicSlotCap()) inc.relicsEquipped.push(w.relicId);
-        reward.relic = w.relicId;
+    } else {
+      if (firstClear) {
+        inc.liberated[w.id] = 1;
+        if (w.id === 0) inc.tutDone = 1;
+        if (w.id === GALAXIES[0].gateWorld) reward.unlockedEndless = true;
+        inc.trialStars = (inc.trialStars | 0) + w.firstStars;
+        reward.stars = w.firstStars;
+        if (w.relicId && !inc.relicsUnlocked[w.relicId]) {
+          inc.relicsUnlocked[w.relicId] = 1;
+          if (inc.relicsEquipped.length < getRelicSlotCap()) inc.relicsEquipped.push(w.relicId);
+          reward.relic = w.relicId;
+        }
+        if (w.unlockWeapon && !inc.weaponsUnlocked[w.unlockWeapon]) {
+          inc.weaponsUnlocked[w.unlockWeapon] = 1;
+          inc.weaponEquipped = w.unlockWeapon;
+          reward.weapon = w.unlockWeapon;
+        }
+        if (w.unlockGalaxy != null && GALAXIES[w.unlockGalaxy]) {
+          reward.galaxy = GALAXIES[w.unlockGalaxy].name;
+        }
       }
-      if (w.unlockWeapon && !inc.weaponsUnlocked[w.unlockWeapon]) {
-        inc.weaponsUnlocked[w.unlockWeapon] = 1;
-        inc.weaponEquipped = w.unlockWeapon;
-        reward.weapon = w.unlockWeapon;
-      }
-      if (w.unlockGalaxy != null) {
-        reward.galaxy = GALAXIES[w.unlockGalaxy].name;
+      // 通关任意关卡后自动选中下一关（含跨星系自动切换！彻底消除“不知道下一关在哪”困惑）
+      if (w.id + 1 < WORLDS.length) {
+        var nw = WORLDS[w.id + 1];
+        reward.nextWorld = nw;
+        if (firstClear || inc.worldIdx === w.id) {
+          inc.worldIdx = nw.id;
+          inc.galaxyIdx = nw.galaxy;
+          inc.zone = nw.galaxy + 1;
+        }
       }
     }
     run.firstClearReward = reward;
@@ -1785,6 +2245,23 @@
 
   function executeMove(sx, sy, dir) {
     if (!run || run.phase !== "play" || run.deadlocked) return null;
+    // 序章分步引导期间严格按步骤推进，误滑轻提醒不扣燃料不乱盘
+    if (run.guideStep === 3) {
+      run.guideNudgeT = 0.75;
+      host.AudioBus.play("hit");
+      if (UI.cannonBtn) host.spawnFloat(UI.cannonBtn.x - 18, UI.cannonBtn.y - 36, "点击右下主炮开火!", COL_GOLD, 12);
+      return null;
+    }
+    if ((run.guideStep === 1 || run.guideStep === 2) && run.guideTarget) {
+      var gtChk = run.guideTarget;
+      if (sx !== gtChk.from.x || sy !== gtChk.from.y || dir !== gtChk.dir) {
+        run.guideNudgeT = 0.75;
+        host.AudioBus.play("hit");
+        var nc = cellCenter(gtChk.from.x, gtChk.from.y);
+        host.spawnFloat(nc.x, nc.y - 18, run.guideStep === 1 ? "沿慢速光轨向右滑" : "向右滑出红框躲避激光", COL_GOLD, 11.5);
+        return null;
+      }
+    }
     var pv = previewSlide(sx, sy, dir);
     if (!pv) {
       // v0.7：无效滑动仅柔和提示，绝不加速 Boss 激光倒计时！
@@ -1996,9 +2473,11 @@
       return pv;
     }
 
-    // 3 步交互新手引导推进（绝不卡死）
+    // 固定 3 步序章引导推进：第 1 步落定后才固定亮出单格红框 + 慢速闪避引导
     if (run.guideStep === 1) {
       run.guideStep = 2;
+      run.guideAge = 0;
+      run.guideNudgeT = 0;
       run.bossCd = 1;
       var g2From = (run.grid[3][2] > 0) ? { x: 2, y: 3 } : null;
       var g2To = { x: 3, y: 3 };
@@ -2009,12 +2488,16 @@
       }
       if (g2From) {
         run.dangerZone = { shape: "single", label: "单点激光", cells: [{ x: g2From.x, y: g2From.y }] };
-        run.guideTarget = { from: g2From, to: g2To, dir: g2Dir };
+        run.guideTarget = { from: g2From, to: g2To, dir: g2Dir, focus: [{ x: g2From.x, y: g2From.y }, { x: g2To.x, y: g2To.y }] };
+        host.AudioBus.play("warn_tick");
       } else {
         run.guideStep = 0;
+        run.dangerZone = pickDangerZone(run.size, run.world, null, run.grid);
       }
-      spawnOneTile(run);
-      host.wakeLoop(800);
+      // 固定在角落补 1 颗星，绝不干扰第 2 步红框闪避路线
+      if (run.grid[4][0] === 0) run.grid[4][0] = 2;
+      else spawnOneTile(run);
+      host.wakeLoop(2400);
       return pv;
     }
 
@@ -2045,7 +2528,11 @@
     if (run.guideStep === 2) {
       run.cannon = 100;
       run.guideStep = 3;
+      run.guideAge = 0;
+      run.guideNudgeT = 0;
       run.guideTarget = null;
+      run.dangerZone = null;
+      host.wakeLoop(2200);
     }
 
     // I-2 碎岩矿环：若场上裂纹矿岩全被轰光且 Boss 血量 >40%，补 1 块新矿岩延续爽点
@@ -2245,14 +2732,17 @@
     var w = V.w || 390, h = V.h || 740;
     UI.w = w; UI.h = h;
 
-    // 1. 银河远征星图首页布局（适配 360×740 起）
-    var padX = 14;
-    var gTabW = Math.floor((w - padX * 2 - 76 - 12) / 3);
+    // 1. 银河远征星图首页布局（5 大星系顶栏 + ∞ 无尽扇区 + 6 星 S 形星图，适配 360×640+）
+    var padX = 12;
+    var profW = 54;
+    var gCnt = GALAXIES.length;
+    var gGap = 4;
+    var gTabW = Math.floor((w - padX * 2 - profW - 6 - gGap * (gCnt - 1)) / gCnt);
     UI.titleGalTabs = [];
-    for (var gi = 0; gi < 3; gi++) {
-      UI.titleGalTabs.push({ x: padX + gi * (gTabW + 4), y: 14, w: gTabW, h: 30 });
+    for (var gi = 0; gi < gCnt; gi++) {
+      UI.titleGalTabs.push({ x: padX + gi * (gTabW + gGap), y: 13, w: gTabW, h: 28 });
     }
-    UI.titleProfBtn = { x: w - padX - 72, y: 14, w: 72, h: 30 };
+    UI.titleProfBtn = { x: w - padX - profW, y: 13, w: profW, h: 28 };
 
     var navH = 56, navY = h - navH - 12;
     var colGap = 8, navW = Math.floor((w - padX * 2 - colGap * 2) / 3);
@@ -2271,7 +2761,8 @@
     var infoH = 46, infoY = loadY - infoH - 8;
     UI.titleInfoBar = { x: padX, y: infoY, w: w - padX * 2, h: infoH };
 
-    UI.mapArea = { x: padX, y: 54, w: w - padX * 2, h: Math.max(190, infoY - 62) };
+    UI.mapArea = { x: padX, y: 48, w: w - padX * 2, h: Math.max(200, infoY - 54) };
+    UI.titleEndlessBtn = { x: w - padX - 94, y: UI.mapArea.y + 4, w: 92, h: 24 };
 
     // 2. 战局页布局（顶部 Boss 舞台 + 中部 5×5/6×6 星盘 + 底部旗舰/护盾/主炮栏）
     UI.backBtn = { x: 12, y: 12, w: 34, h: 34 };
@@ -2310,14 +2801,16 @@
       UI.itemBtns.push({ id: STAR_ITEMS[ii].id, x: 14 + ii * (itW + 6), y: itY, w: itW, h: 24 });
     }
 
-    // 结算弹窗三按钮（必含“返回星图”）
-    var smW = Math.min(w - 32, 326), smH = 340;
+    // 结算弹窗按钮：胜利主按钮直通「下一关」，下方并列「星座树」「返回主界面」；序章首通独留「进入舰桥主界面」
+    var smW = Math.min(w - 32, 326), smH = 344;
     var smX = Math.round((w - smW) / 2), smY = Math.round((h - smH) / 2);
     UI.sumCard = { x: smX, y: smY, w: smW, h: smH };
     var sbW = Math.floor((smW - 36) / 2);
-    UI.sumAgainBtn = { x: smX + 14, y: smY + smH - 102, w: sbW, h: 40 };
-    UI.sumTreeBtn  = { x: smX + 22 + sbW, y: smY + smH - 102, w: smW - 36 - sbW, h: 40 };
-    UI.sumHomeBtn  = { x: smX + 14, y: smY + smH - 52, w: smW - 28, h: 40 };
+    UI.sumNextBtn     = { x: smX + 14, y: smY + smH - 104, w: smW - 28, h: 42 };
+    UI.sumAgainBtn    = UI.sumNextBtn;
+    UI.sumTreeBtn     = { x: smX + 14, y: smY + smH - 52, w: sbW, h: 38 };
+    UI.sumHomeBtn     = { x: smX + 22 + sbW, y: smY + smH - 52, w: smW - 36 - sbW, h: 38 };
+    UI.sumPrologueBtn = { x: smX + 16, y: smY + smH - 58, w: smW - 32, h: 44 };
 
     // 死局紧急跃迁弹窗
     var dlW = Math.min(w - 40, 300), dlH = 178;
@@ -2460,17 +2953,18 @@
     }
   }
 
-  /* ============ 1. 互动银河远征星图首页（60 FPS） ============ */
+  /* ============ 1. 互动银河远征星图首页（5 大星系 × 30 关 + ∞ 无尽扇区） ============ */
   function drawTitle() {
     var c = host.getCtx(), V = host.getV(), t = host.getTime();
     var inc = getInc();
-    var gIdx = Math.max(0, Math.min(2, inc.galaxyIdx | 0));
+    var gIdx = Math.max(0, Math.min(GALAXIES.length - 1, inc.galaxyIdx | 0));
     var gal = GALAXIES[gIdx];
     var unlockedGals = getUnlockedGalaxies();
+    var frontierId = getFrontierWorldIdx();
     var curWorld = WORLDS[inc.worldIdx] || WORLDS[0];
 
     // 同步渲染当前星系 ComfyUI 深空星云底图
-    host.drawBackground(gIdx);
+    host.drawBackground(gal.bgIdx);
 
     // 舰桥四角精密折线装饰
     c.strokeStyle = "rgba(210,228,248,0.16)"; c.lineWidth = 1;
@@ -2485,71 +2979,87 @@
       c.stroke();
     }
 
-    // 顶部星系切换标签（I / II / III）
-    for (var gi = 0; gi < 3; gi++) {
+    // 顶部 5 大星系切换标签（I 启航 ~ V 终局，当前新关所在星系带金点提示）
+    var frontierGal = frontierId >= 0 ? WORLDS[frontierId].galaxy : -1;
+    for (var gi = 0; gi < GALAXIES.length; gi++) {
       var tb = UI.titleGalTabs[gi];
       var gObj = GALAXIES[gi];
       var locked = gi >= unlockedGals;
       var active = gi === gIdx;
-      host.roundRect(tb.x, tb.y, tb.w, tb.h, 8);
-      c.fillStyle = active ? "rgba(22,36,60,0.88)" : "rgba(10,17,30,0.62)";
+      host.roundRect(tb.x, tb.y, tb.w, tb.h, 7);
+      c.fillStyle = active ? "rgba(22,36,60,0.92)" : "rgba(10,17,30,0.66)";
       c.fill();
       c.strokeStyle = active ? gObj.accent : (locked ? "rgba(210,228,248,0.12)" : "rgba(210,228,248,0.28)");
       c.lineWidth = active ? 1.5 : 1;
       c.stroke();
       if (locked) {
-        drawBridgeIcon(c, "lock", tb.x + 14, tb.y + tb.h / 2, 6.5, "rgba(180,198,220,0.45)", "rgba(180,198,220,0.45)");
-        host.text(gObj.short, tb.x + tb.w / 2 + 6, tb.y + 19, 10.5, "rgba(180,198,220,0.42)", "center", "bold");
+        host.text(gObj.code + " 🔒", tb.x + tb.w / 2, tb.y + 18, 9.4, "rgba(180,198,220,0.40)", "center", "bold");
       } else {
-        host.text(gObj.short, tb.x + tb.w / 2, tb.y + 19, 11, active ? gObj.accent : COL_ICE, "center", "bold");
+        host.text(gObj.short, tb.x + tb.w / 2, tb.y + 18, 9.8, active ? gObj.accent : COL_ICE, "center", "bold");
+        if (gi === frontierGal && !active) {
+          c.fillStyle = COL_GOLD;
+          c.beginPath(); c.arc(tb.x + tb.w - 6, tb.y + 6, 3.2, 0, Math.PI * 2); c.fill();
+        }
       }
     }
 
     // 右上舰长档案胶囊
     var pb = UI.titleProfBtn;
-    host.roundRect(pb.x, pb.y, pb.w, pb.h, 8);
-    c.fillStyle = "rgba(12,22,38,0.78)"; c.fill();
+    host.roundRect(pb.x, pb.y, pb.w, pb.h, 7);
+    c.fillStyle = "rgba(12,22,38,0.80)"; c.fill();
     c.strokeStyle = "rgba(210,228,248,0.30)"; c.lineWidth = 1; c.stroke();
     c.fillStyle = COL_MINT;
-    c.beginPath(); c.arc(pb.x + 12, pb.y + pb.h / 2, 3, 0, Math.PI * 2); c.fill();
-    host.text("档案", pb.x + pb.w / 2 + 5, pb.y + 19, 11, COL_ICE, "center", "bold");
+    c.beginPath(); c.arc(pb.x + 10, pb.y + pb.h / 2, 2.8, 0, Math.PI * 2); c.fill();
+    host.text("档案", pb.x + pb.w / 2 + 4, pb.y + 18, 10.2, COL_ICE, "center", "bold");
 
-    // 顶部星系名称与紧凑资源条（无冗余字）
+    // 星系标题 + 紧凑资源条 + 右上 ∞ 无尽扇区入口
     var ma = UI.mapArea;
-    host.text(gal.name, V.w / 2, ma.y + 16, 15.5, COL_ICE, "center", "bold");
+    var clearedTotal = Object.keys(inc.liberated || {}).filter(function (k) { return inc.liberated[k]; }).length;
+    host.text(gal.code + " · " + gal.name + " (" + clearedTotal + "/30)", ma.x + 4, ma.y + 16, 13.2, COL_ICE, "left", "bold");
+
+    var eb = UI.titleEndlessBtn;
+    var endUnl = isEndlessUnlocked();
+    host.roundRect(eb.x, eb.y, eb.w, eb.h, 12);
+    c.fillStyle = endUnl ? "rgba(42,24,68,0.92)" : "rgba(14,20,34,0.72)"; c.fill();
+    c.strokeStyle = endUnl ? COL_VIOLET : "rgba(200,218,242,0.18)"; c.lineWidth = endUnl ? 1.4 : 1; c.stroke();
+    var endTxt = endUnl ? ("∞ 无尽 S" + (inc.endlessSector || 1)) : "🔒 无尽远征";
+    host.text(endTxt, eb.x + eb.w / 2, eb.y + 15.5, 9.6, endUnl ? "#E6D8FF" : "rgba(175,192,216,0.48)", "center", "bold");
+
     var resY = ma.y + 34;
-    drawBridgeIcon(c, "dust", V.w / 2 - 96, resY - 4, 6.5, COL_ICE, COL_GOLD);
-    host.text(fmtNum(inc.dust), V.w / 2 - 84, resY, 11.5, COL_GOLD, "left", "bold");
-    drawBridgeIcon(c, "star", V.w / 2 - 12, resY - 4, 6.5, COL_ICE, COL_CYAN);
-    host.text(String(inc.trialStars | 0), V.w / 2, resY, 11.5, COL_CYAN, "left", "bold");
-    drawBridgeIcon(c, "dark", V.w / 2 + 48, resY - 4, 6.5, COL_ICE, COL_VIOLET);
-    host.text(String(inc.darkMatter | 0), V.w / 2 + 60, resY, 11.5, COL_VIOLET, "left", "bold");
+    drawBridgeIcon(c, "dust", ma.x + 10, resY - 4, 6, COL_ICE, COL_GOLD);
+    host.text(fmtNum(inc.dust), ma.x + 21, resY, 11, COL_GOLD, "left", "bold");
+    drawBridgeIcon(c, "star", ma.x + 90, resY - 4, 6, COL_ICE, COL_CYAN);
+    host.text(String(inc.trialStars | 0), ma.x + 101, resY, 11, COL_CYAN, "left", "bold");
+    drawBridgeIcon(c, "dark", ma.x + 156, resY - 4, 6, COL_ICE, COL_VIOLET);
+    host.text(String(inc.darkMatter | 0), ma.x + 167, resY, 11, COL_VIOLET, "left", "bold");
 
     // 中央精密天文星图轨道环
-    var mcx = ma.x + ma.w / 2, mcy = ma.y + ma.h * 0.56;
-    var rMax = Math.min(ma.w, ma.h) * 0.44;
+    var mcx = ma.x + ma.w / 2, mcy = ma.y + 42 + (ma.h - 46) * 0.50;
+    var rMax = Math.min(ma.w, ma.h - 46) * 0.44;
     c.save();
-    c.strokeStyle = "rgba(205,224,248,0.10)"; c.lineWidth = 1;
-    c.beginPath(); c.arc(mcx, mcy, rMax * 0.55, 0, Math.PI * 2); c.stroke();
-    c.beginPath(); c.arc(mcx, mcy, rMax * 0.92, 0, Math.PI * 2); c.stroke();
+    c.strokeStyle = "rgba(205,224,248,0.09)"; c.lineWidth = 1;
+    c.beginPath(); c.arc(mcx, mcy, rMax * 0.54, 0, Math.PI * 2); c.stroke();
+    c.beginPath(); c.arc(mcx, mcy, rMax * 0.94, 0, Math.PI * 2); c.stroke();
     c.setLineDash([3, 6]);
-    c.strokeStyle = "rgba(226,180,106,0.18)";
+    c.strokeStyle = "rgba(226,180,106,0.16)";
     c.beginPath(); c.arc(mcx, mcy, rMax * 0.74, t * 0.08, t * 0.08 + Math.PI * 1.65); c.stroke();
     c.setLineDash([]);
     c.restore();
 
-    // 计算当前星系 3 颗星球屏幕坐标并画星际航线
+    // 计算当前星系 6 颗星球屏幕坐标并画 S 形航线
     UI.worldNodes = [];
     var wPts = [];
+    var stageTop = ma.y + 48;
+    var stageH = Math.max(150, ma.h - 62);
     for (var wi = 0; wi < gal.worlds.length; wi++) {
       var wObj = WORLDS[gal.worlds[wi]];
       var wx = ma.x + ma.w * wObj.pos.rx;
-      var wy = ma.y + 42 + (ma.h - 46) * wObj.pos.ry;
-      var wr = wObj.isGate ? 34 : 29;
+      var wy = stageTop + stageH * wObj.pos.ry;
+      var wr = wObj.isGate ? 24 : 21;
       wPts.push({ world: wObj, x: wx, y: wy, r: wr });
-      UI.worldNodes.push({ id: wObj.id, x: wx, y: wy, r: wr + 12 });
+      UI.worldNodes.push({ id: wObj.id, x: wx, y: wy, r: wr + 14 });
     }
-    // 虚线航线连接 1 -> 2 -> 3
+    // 虚线航线连接 1 -> 2 -> 3 -> 4 -> 5 -> 6
     c.save();
     c.setLineDash([4, 5]);
     c.lineWidth = 1.4;
@@ -2564,70 +3074,89 @@
     c.setLineDash([]);
     c.restore();
 
-    // 绘制 3 颗高精地貌星球
+    // 绘制 6 颗高精地貌星球（彻底去除迷惑文案，明确区分 ✓已通关 / ▶新关 / 过X-Y解锁）
     var selPt = wPts[0];
     for (var pi = 0; pi < wPts.length; pi++) {
       var wp = wPts[pi];
       var wO = wp.world;
       var unlocked = isWorldUnlocked(wO.id);
       var liberated = !!(inc.liberated && inc.liberated[wO.id]);
+      var isFrontier = (wO.id === frontierId);
       var isSel = (wO.id === curWorld.id);
       if (isSel) selPt = wp;
-      var bob = Math.sin(t * 1.7 + pi * 2.1) * 3.5;
+      var bob = Math.sin(t * 1.7 + pi * 1.5) * 2.5;
       var py = wp.y + bob;
 
-      // 选中轨道光圈 / 威胁脉冲环 / 解放殖民环
+      // 选中环 / 当前最新关金色脉冲环 / 已通关青绿环
       if (isSel) {
-        c.strokeStyle = gal.accent; c.lineWidth = 1.8;
-        c.beginPath(); c.arc(wp.x, py, wp.r + 9 + Math.sin(t * 3.6) * 2, 0, Math.PI * 2); c.stroke();
-      } else if (unlocked && !liberated) {
-        c.strokeStyle = "rgba(229,107,78,0.55)"; c.lineWidth = 1.4;
-        c.beginPath(); c.arc(wp.x, py, wp.r + 7 + Math.sin(t * 4.2) * 1.5, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = gal.accent; c.lineWidth = 2.0;
+        c.beginPath(); c.arc(wp.x, py, wp.r + 8 + Math.sin(t * 3.8) * 2, 0, Math.PI * 2); c.stroke();
+      } else if (isFrontier) {
+        c.strokeStyle = COL_GOLD; c.lineWidth = 1.8;
+        c.beginPath(); c.arc(wp.x, py, wp.r + 7 + Math.sin(t * 4.4) * 2, 0, Math.PI * 2); c.stroke();
       } else if (liberated) {
-        c.strokeStyle = "rgba(104,196,168,0.55)"; c.lineWidth = 1.3;
-        c.beginPath(); c.arc(wp.x, py, wp.r + 6, 0, Math.PI * 2); c.stroke();
+        c.strokeStyle = "rgba(104,196,168,0.58)"; c.lineWidth = 1.3;
+        c.beginPath(); c.arc(wp.x, py, wp.r + 5, 0, Math.PI * 2); c.stroke();
       }
 
       c.save();
-      if (!unlocked) c.globalAlpha = 0.35;
+      if (!unlocked) c.globalAlpha = 0.34;
       drawBossBody(c, wO, wp.x, py, wp.r, 0);
       c.restore();
 
       if (!unlocked) {
-        drawBridgeIcon(c, "lock", wp.x, py, 12, COL_ICE, COL_DIM);
+        drawBridgeIcon(c, "lock", wp.x, py, 10, COL_ICE, COL_DIM);
       }
 
-      // 星球简明标签（编号 + 名称 + 状态点）
-      var lblY = py + wp.r + 16;
-      host.text(wO.code + " " + wO.name, wp.x, lblY, 11.2, isSel ? COL_ICE : (unlocked ? "rgba(218,232,248,0.82)" : "rgba(170,185,205,0.45)"), "center", "bold");
-      var subTxt = liberated ? ("殖民 +" + wO.colonyPerMin + "/分") : (unlocked ? (wO.size + "×" + wO.size + " · " + wO.traitTag) : "先解放前置星");
-      var subCol = liberated ? COL_MINT : (unlocked ? COL_DANGER : "rgba(170,185,205,0.38)");
-      host.text(subTxt, wp.x, lblY + 13, 9.6, subCol, "center");
+      // 当前最新解锁关顶标「▶ 新关」（一眼看到下一关在哪！）
+      if (isFrontier) {
+        var fpW = 48, fpH = 15, fpX = wp.x - fpW / 2, fpY = py - wp.r - 19;
+        host.roundRect(fpX, fpY, fpW, fpH, 7.5);
+        c.fillStyle = COL_GOLD; c.fill();
+        host.text("▶ 新关", wp.x, fpY + 11, 8.6, "#09101C", "center", "bold");
+      }
+
+      // 清晰两行标签（关号名称 + 零歧义状态）
+      var lblY = py + wp.r + 12;
+      host.text(wO.code + " " + wO.name, wp.x, lblY, 10.2, isSel ? "#FFF4D6" : (unlocked ? "rgba(222,235,250,0.88)" : "rgba(170,185,205,0.44)"), "center", "bold");
+      var prevCode = wO.id > 0 ? WORLDS[wO.id - 1].code : "1-1";
+      var subTxt = liberated ? "✓ 已通关" : (isFrontier ? "点击出战" : (unlocked ? "可挑战" : ("过 " + prevCode + " 解锁")));
+      var subCol = liberated ? COL_MINT : (isFrontier ? COL_GOLD : (unlocked ? COL_CYAN : "rgba(170,185,205,0.38)"));
+      host.text(subTxt, wp.x, lblY + 11.5, 8.8, subCol, "center", isFrontier ? "bold" : "normal");
     }
 
     // ComfyUI 抠图旗舰在选中星球旁平滑巡航
-    var targetSX = selPt.x + (selPt.x > V.w * 0.55 ? -(selPt.r + 28) : (selPt.r + 28));
-    var targetSY = selPt.y - 10 + Math.sin(t * 2.6) * 4;
+    var targetSX = selPt.x + (selPt.x > V.w * 0.50 ? -(selPt.r + 24) : (selPt.r + 24));
+    var targetSY = selPt.y - 6 + Math.sin(t * 2.6) * 3;
     if (!titleShipX) { titleShipX = targetSX; titleShipY = targetSY; }
-    titleShipX += (targetSX - titleShipX) * 0.12;
-    titleShipY += (targetSY - titleShipY) * 0.12;
-    drawFlagship(c, titleShipX, titleShipY, 50, 0);
+    titleShipX += (targetSX - titleShipX) * 0.14;
+    titleShipY += (targetSY - titleShipY) * 0.14;
+    drawFlagship(c, titleShipX, titleShipY, 42, 0);
 
-    // 选中星球情报精简条
+    // 选中关卡情报精简条（彻底去掉迷惑性“已殖民”提示）
     var ib = UI.titleInfoBar;
     host.roundRect(ib.x, ib.y, ib.w, ib.h, 10);
-    c.fillStyle = "rgba(11,20,36,0.82)"; c.fill();
-    c.strokeStyle = "rgba(205,224,248,0.22)"; c.lineWidth = 1; c.stroke();
-    var wRel = RELICS.filter(function (x) { return x.id === curWorld.relicId; })[0];
+    c.fillStyle = "rgba(11,20,36,0.86)"; c.fill();
+    c.strokeStyle = "rgba(205,224,248,0.24)"; c.lineWidth = 1; c.stroke();
+    var wRel = curWorld.relicId ? RELICS.filter(function (x) { return x.id === curWorld.relicId; })[0] : null;
     var isCurLib = !!(inc.liberated && inc.liberated[curWorld.id]);
-    host.text(curWorld.code + " · " + curWorld.name + "  (" + curWorld.size + "×" + curWorld.size + ")", ib.x + 12, ib.y + 18, 12.2, COL_ICE, "left", "bold");
+    var statusBadge = isCurLib ? " [✓已通关]" : " [待挑战]";
+    host.text(curWorld.code + " · " + curWorld.name + statusBadge + "  " + curWorld.size + "×" + curWorld.size, ib.x + 12, ib.y + 18, 11.8, COL_ICE, "left", "bold");
     var starsStr = "";
-    for (var ss = 0; ss < curWorld.stars; ss++) starsStr += "★";
-    host.text(starsStr, ib.x + ib.w - 12, ib.y + 18, 11, COL_GOLD, "right", "bold");
-    var dropTxt = isCurLib
-      ? ("已殖民 · 词条:" + curWorld.trait + " · 产尘+" + curWorld.colonyPerMin + "/分")
-      : ("首通掉遗物:" + (wRel ? wRel.name : "") + (curWorld.unlockWeapon ? " + 新主炮" : ""));
-    host.text(dropTxt, ib.x + 12, ib.y + 36, 10.2, isCurLib ? COL_MINT : gal.subCol, "left");
+    for (var ss = 0; ss < Math.min(5, curWorld.stars); ss++) starsStr += "★";
+    host.text(starsStr, ib.x + ib.w - 12, ib.y + 18, 10.5, COL_GOLD, "right", "bold");
+    var dropTxt = "";
+    if (isCurLib) {
+      if (frontierId >= 0) {
+        var fw = WORLDS[frontierId];
+        dropTxt = "本关已通关 · 点亮星「" + fw.code + " " + fw.name + "」打下一关";
+      } else {
+        dropTxt = "全 30 关已制霸！点右上「∞ 无尽远征」无限冲层";
+      }
+    } else {
+      dropTxt = "玩法: " + curWorld.trait + " · 首通 +" + curWorld.firstDust + "尘" + (wRel ? (" · 掉" + wRel.name) : (curWorld.unlockWeapon ? " · 解新主炮" : ""));
+    }
+    host.text(dropTxt, ib.x + 12, ib.y + 36, 9.9, isCurLib ? COL_MINT : gal.subCol, "left");
 
     // 旗舰武器快切 + 遗物装配槽
     var wb = UI.titleWpnBtn;
@@ -2647,16 +3176,17 @@
     c.strokeStyle = "rgba(210,228,248,0.26)"; c.lineWidth = 1.1; c.stroke();
     drawBridgeIcon(c, "slot", rb.x + 20, rb.y + rb.h / 2, 9.5, COL_ICE, COL_GOLD);
     host.text("遗物槽 " + (inc.relicsEquipped.length) + "/" + cap, rb.x + 36, rb.y + 18, 11.2, COL_ICE, "left", "bold");
-    host.text(relCnt > 0 ? ("已解锁 " + relCnt + " 件 · 配置") : "征服星球掉落", rb.x + 36, rb.y + 33, 9.2, relCnt > 0 ? COL_GOLD : COL_DIM, "left");
+    host.text(relCnt > 0 ? ("已解锁 " + relCnt + " 件 · 配置") : "通关特色星掉落", rb.x + 36, rb.y + 33, 9.2, relCnt > 0 ? COL_GOLD : COL_DIM, "left");
 
-    // 出征主按钮（琥珀金舰桥指令键）
+    // 出征主按钮（明确显示开始挑战/重玩当前选中关）
     var sb = UI.titleStartBtn;
     host.roundRect(sb.x, sb.y, sb.w, sb.h, 12);
     var sg = c.createLinearGradient(sb.x, sb.y, sb.x + sb.w, sb.y);
     sg.addColorStop(0, "#E7C27E"); sg.addColorStop(1, "#C99346");
     c.fillStyle = sg; c.fill();
     c.strokeStyle = "rgba(255,244,218,0.55)"; c.lineWidth = 1.2; c.stroke();
-    host.text((isCurLib ? "再次远征 · " : "出 征 · ") + curWorld.name, sb.x + sb.w / 2, sb.y + sb.h / 2 + 6, 16, "#09101C", "center", "bold");
+    var ctaTxt = (isCurLib ? "重玩本关 · " : "开始挑战 · ") + curWorld.code + " " + curWorld.name;
+    host.text(ctaTxt, sb.x + sb.w / 2, sb.y + sb.h / 2 + 6, 15.5, "#09101C", "center", "bold");
 
     // 底部 3 枚精密线性图标入口（星座树 / 军械库 / 星盘试炼）
     var buyCnt = countAffordableNodes();
@@ -2672,6 +3202,22 @@
     drawNav(UI.titleNavTree, "tree",  "星座树",   buyCnt > 0 ? (buyCnt + " 可升") : "24 节点", buyCnt > 0 ? COL_GOLD : COL_CYAN);
     drawNav(UI.titleNavShop, "shop",  "军械库",   "★ " + (inc.trialStars | 0), COL_GOLD);
     drawNav(UI.titleNavSub,  "trial", "星盘试炼", mulInfo.starPct > 0 ? ("+" + mulInfo.starPct + "%") : "80 关", COL_VIOLET);
+
+    // 序章首通刚进入舰桥主界面且尚未点亮任何节点时，柔和提示点亮首个星座天赋（紧贴卡顶不碰上方主按钮）
+    if (buyCnt > 0 && Object.keys(inc.nodes || {}).length === 0) {
+      var tn = UI.titleNavTree;
+      var tp = 0.5 + 0.5 * Math.sin(t * 4.5);
+      c.save();
+      host.roundRect(tn.x - 2, tn.y - 2, tn.w + 4, tn.h + 4, 13);
+      c.strokeStyle = "rgba(255,226,148," + (0.45 + tp * 0.50).toFixed(2) + ")";
+      c.lineWidth = 2.2;
+      c.stroke();
+      var bW = 46, bH = 16, bX = tn.x + tn.w - bW - 4, bY = tn.y - 7;
+      host.roundRect(bX, bY, bW, bH, 8);
+      c.fillStyle = COL_GOLD; c.fill();
+      host.text("可升级", bX + bW / 2, bY + 11.5, 8.8, "#09101C", "center", "bold");
+      c.restore();
+    }
 
     // 遗物配置抽屉
     if (relicDrawerOpen) drawRelicDrawer(c, V, inc);
@@ -2706,7 +3252,8 @@
       c.lineWidth = equipped ? 1.5 : 1; c.stroke();
       drawBridgeIcon(c, unlocked ? rl.icon : "lock", rRect.x + 18, rRect.y + rowH / 2, 9, unlocked ? COL_ICE : COL_DIM, unlocked ? rl.col : COL_DIM);
       host.text(rl.name, rRect.x + 34, rRect.y + 16, 11.2, unlocked ? COL_ICE : COL_DIM, "left", "bold");
-      host.text(unlocked ? rl.brief : ("解放 " + WORLDS[i].code + " 掉落"), rRect.x + 34, rRect.y + 30, 9.4, unlocked ? rl.col : "rgba(170,190,215,0.4)", "left");
+      var relSrcW = WORLDS.filter(function (wItem) { return wItem.relicId === rl.id; })[0];
+      host.text(unlocked ? rl.brief : ("通关 " + (relSrcW ? relSrcW.code : "特色关") + " 掉落"), rRect.x + 34, rRect.y + 30, 9.4, unlocked ? rl.col : "rgba(170,190,215,0.4)", "left");
       if (unlocked) {
         host.text(equipped ? "已装" : "装配", rRect.x + rRect.w - 12, rRect.y + 23, 10.5, equipped ? COL_GOLD : COL_CYAN, "right", "bold");
       }
@@ -2758,7 +3305,7 @@
       if (host.openProfile) host.openProfile();
       return;
     }
-    for (var gi = 0; gi < 3; gi++) {
+    for (var gi = 0; gi < GALAXIES.length; gi++) {
       if (inRect(px, py, UI.titleGalTabs[gi])) {
         if (selectGalaxy(gi)) host.AudioBus.play("tab");
         else {
@@ -2768,6 +3315,16 @@
         return;
       }
     }
+    if (UI.titleEndlessBtn && inRect(px, py, UI.titleEndlessBtn)) {
+      if (isEndlessUnlocked()) {
+        host.AudioBus.play("tap");
+        startEndlessRun();
+      } else {
+        host.AudioBus.play("hit");
+        host.spawnFloat(UI.w / 2, UI.titleEndlessBtn.y + 36, "通关 1-6 锻炉主核后解锁无尽深空！", COL_GOLD, 11.5);
+      }
+      return;
+    }
     if (UI.worldNodes) {
       for (var wi = 0; wi < UI.worldNodes.length; wi++) {
         var wn = UI.worldNodes[wi];
@@ -2775,7 +3332,8 @@
           if (selectWorld(wn.id)) host.AudioBus.play("select");
           else {
             host.AudioBus.play("hit");
-            host.spawnFloat(wn.x, wn.y - 24, "需先解放前置星球", COL_DANGER, 11.5);
+            var reqCode = wn.id > 0 ? WORLDS[wn.id - 1].code : "1-1";
+            host.spawnFloat(wn.x, wn.y - 22, "先通关 " + reqCode + " 即可解锁", COL_DANGER, 11.5);
           }
           return;
         }
@@ -2785,7 +3343,7 @@
       var unlockedWpns = WEAPONS.filter(function (w) { return inc.weaponsUnlocked[w.id]; });
       if (unlockedWpns.length <= 1) {
         host.AudioBus.play("hit");
-        host.spawnFloat(UI.titleWpnBtn.x + UI.titleWpnBtn.w / 2, UI.titleWpnBtn.y - 8, "解放星系 I 解锁穿刺磁轨炮", COL_GOLD, 11.5);
+        host.spawnFloat(UI.titleWpnBtn.x + UI.titleWpnBtn.w / 2, UI.titleWpnBtn.y - 8, "通关 1-6 解锁穿刺磁轨炮", COL_GOLD, 11.5);
       } else {
         var idx = 0;
         for (var k = 0; k < unlockedWpns.length; k++) if (unlockedWpns[k].id === inc.weaponEquipped) idx = k;
@@ -2818,26 +3376,33 @@
     var world = run.world;
     var gal = GALAXIES[world.galaxy] || GALAXIES[0];
 
-    host.drawBackground(world.galaxy);
+    host.drawBackground(gal.bgIdx);
 
-    // 顶部返回按钮（任何阶段始终可见可点！）
-    var bk = UI.backBtn;
-    host.roundRect(bk.x, bk.y, bk.w, bk.h, 9);
-    c.fillStyle = "rgba(11,20,36,0.76)"; c.fill();
-    c.strokeStyle = "rgba(210,228,248,0.28)"; c.lineWidth = 1.1; c.stroke();
-    host.text("<", bk.x + bk.w / 2, bk.y + 23, 17, COL_ICE, "center", "bold");
+    var inScriptedGuide = !!(run.isPrologue && run.phase === "play" && run.guideStep > 0);
+
+    // 顶部返回按钮（序章引导进行中暂时隐藏减少干扰，随时可点右上「跳过引导」或通关后进入舰桥主界面）
+    if (!inScriptedGuide) {
+      var bk = UI.backBtn;
+      host.roundRect(bk.x, bk.y, bk.w, bk.h, 9);
+      c.fillStyle = "rgba(11,20,36,0.76)"; c.fill();
+      c.strokeStyle = "rgba(210,228,248,0.28)"; c.lineWidth = 1.1; c.stroke();
+      host.text("<", bk.x + bk.w / 2, bk.y + 23, 17, COL_ICE, "center", "bold");
+    }
 
     // 顶部星体标题、采集星尘数与极简 ? 速查钮
-    host.text(world.code + " · " + world.name, 54, 26, 12.5, COL_ICE, "left", "bold");
-    host.text(world.traitTag, 54, 41, 9.8, gal.accent, "left");
+    var titleX = inScriptedGuide ? 16 : 54;
+    host.text((inScriptedGuide ? "序章 · " : (world.code + " · ")) + world.name, titleX, 26, 12.5, COL_ICE, "left", "bold");
+    host.text(inScriptedGuide ? "深空封锁区 · 战术引导" : world.traitTag, titleX, 41, 9.8, gal.accent, "left");
     drawBridgeIcon(c, "dust", V.w - 114, 26, 6.2, COL_ICE, COL_GOLD);
     host.text("+" + fmtNum(run.dustEarned), V.w - 54, 30, 12, COL_GOLD, "right", "bold");
 
-    var hlp = UI.helpBtn;
-    host.roundRect(hlp.x, hlp.y, hlp.w, hlp.h, 9);
-    c.fillStyle = "rgba(11,20,36,0.76)"; c.fill();
-    c.strokeStyle = "rgba(210,228,248,0.28)"; c.lineWidth = 1.1; c.stroke();
-    host.text("?", hlp.x + hlp.w / 2, hlp.y + 23, 15.5, COL_GOLD, "center", "bold");
+    if (!inScriptedGuide) {
+      var hlp = UI.helpBtn;
+      host.roundRect(hlp.x, hlp.y, hlp.w, hlp.h, 9);
+      c.fillStyle = "rgba(11,20,36,0.76)"; c.fill();
+      c.strokeStyle = "rgba(210,228,248,0.28)"; c.lineWidth = 1.1; c.stroke();
+      host.text("?", hlp.x + hlp.w / 2, hlp.y + 23, 15.5, COL_GOLD, "center", "bold");
+    }
 
     // 顶部巨型真实地貌 Boss 舞台
     var bc = UI.bossCenter;
@@ -2877,17 +3442,23 @@
     host.text(weakStr, hb.x, hb.y - 6, 10.2, run.breakTurns > 0 ? COL_GOLD : COL_ICE, "left", "bold");
     host.text(run.bossHp + "/" + run.bossMaxHp, hb.x + hb.w, hb.y - 6, 9.6, COL_DIM, "right");
 
-    // 右侧清晰几何激光形态+倒计时胶囊
+    // 右侧清晰几何激光形态+倒计时胶囊（序章第 1/3 步尚未触发激光时显示干净引导进度）
     var cdp = UI.bossCdPill;
-    var urgent = (run.bossCd <= 1 && run.breakTurns <= 0);
+    var urgent = (run.bossCd <= 1 && run.breakTurns <= 0 && !!run.dangerZone);
     var shapeShort = (run.dangerZone && run.dangerZone.label) ? run.dangerZone.label.slice(0, 2) : "激光";
     host.roundRect(cdp.x, cdp.y, cdp.w, cdp.h, 8);
-    c.fillStyle = run.breakTurns > 0 ? "rgba(56,42,18,0.92)" : (urgent ? "rgba(78,24,18,0.95)" : "rgba(14,22,36,0.90)");
-    c.fill();
-    c.strokeStyle = run.breakTurns > 0 ? COL_GOLD : (urgent ? COL_DANGER : "rgba(229,126,82,0.72)");
-    c.lineWidth = urgent ? 1.8 : 1.2; c.stroke();
-    var cdTxt = run.breakTurns > 0 ? ("破防晕 " + run.breakTurns) : (shapeShort + " · " + run.bossCd + "步");
-    host.text(cdTxt, cdp.x + cdp.w / 2, cdp.y + 16, 10.5, run.breakTurns > 0 ? COL_GOLD : (urgent ? "#FFD8C8" : COL_ICE), "center", "bold");
+    if (inScriptedGuide && !run.dangerZone) {
+      c.fillStyle = "rgba(16,28,48,0.92)"; c.fill();
+      c.strokeStyle = COL_GOLD; c.lineWidth = 1.2; c.stroke();
+      host.text("引导 " + run.guideStep + "/3", cdp.x + cdp.w / 2, cdp.y + 16, 10.5, COL_GOLD, "center", "bold");
+    } else {
+      c.fillStyle = run.breakTurns > 0 ? "rgba(56,42,18,0.92)" : (urgent ? "rgba(78,24,18,0.95)" : "rgba(14,22,36,0.90)");
+      c.fill();
+      c.strokeStyle = run.breakTurns > 0 ? COL_GOLD : (urgent ? COL_DANGER : "rgba(229,126,82,0.72)");
+      c.lineWidth = urgent ? 1.8 : 1.2; c.stroke();
+      var cdTxt = run.breakTurns > 0 ? ("破防晕 " + run.breakTurns) : (shapeShort + " · " + run.bossCd + "步");
+      host.text(cdTxt, cdp.x + cdp.w / 2, cdp.y + 16, 10.5, run.breakTurns > 0 ? COL_GOLD : (urgent ? "#FFD8C8" : COL_ICE), "center", "bold");
+    }
 
     // 中部 5×5 / 6×6 暗玻璃天文星盘
     var b = UI.board;
@@ -3205,18 +3776,20 @@
     drawBridgeIcon(c, curWpn2.icon, cb.x, cb.y - 4, 9.5, COL_ICE, ready ? "#FFE6A8" : curWpn2.col);
     host.text(ready ? "开火!" : (run.cannon + "%"), cb.x, cb.y + 16, 9.5, ready ? "#FFE6A8" : COL_GOLD, "center", "bold");
 
-    // 最底边：军械库已有道具快捷条（有库存才显示，绝不杂乱）
-    var inc = getInc();
-    for (var ii = 0; ii < UI.itemBtns.length; ii++) {
-      var ib = UI.itemBtns[ii];
-      var cnt = (inc.items && inc.items[ib.id]) | 0;
-      if (cnt <= 0) continue;
-      var itDef = STAR_ITEMS[ii];
-      host.roundRect(ib.x, ib.y, ib.w, ib.h, 6);
-      c.fillStyle = "rgba(13,22,38,0.88)"; c.fill();
-      c.strokeStyle = itDef.col; c.lineWidth = 1; c.stroke();
-      drawBridgeIcon(c, itDef.icon, ib.x + 12, ib.y + ib.h / 2, 6, COL_ICE, itDef.col);
-      host.text(itDef.name.slice(0, 2) + "×" + cnt, ib.x + 22, ib.y + 15.5, 9.5, COL_ICE, "left", "bold");
+    // 最底边：军械库已有道具快捷条（序章引导期间暂隐藏，保持专注）
+    if (!inScriptedGuide) {
+      var inc = getInc();
+      for (var ii = 0; ii < UI.itemBtns.length; ii++) {
+        var ib = UI.itemBtns[ii];
+        var cnt = (inc.items && inc.items[ib.id]) | 0;
+        if (cnt <= 0) continue;
+        var itDef = STAR_ITEMS[ii];
+        host.roundRect(ib.x, ib.y, ib.w, ib.h, 6);
+        c.fillStyle = "rgba(13,22,38,0.88)"; c.fill();
+        c.strokeStyle = itDef.col; c.lineWidth = 1; c.stroke();
+        drawBridgeIcon(c, itDef.icon, ib.x + 12, ib.y + ib.h / 2, 6, COL_ICE, itDef.col);
+        host.text(itDef.name.slice(0, 2) + "×" + cnt, ib.x + 22, ib.y + 15.5, 9.5, COL_ICE, "left", "bold");
+      }
     }
 
     if (run.toast && run.toast.t > 0) {
@@ -3239,47 +3812,166 @@
   function drawTutorialGuide(c, V, t) {
     var b = UI.board;
     var step = run.guideStep;
-    var msg = step === 1 ? "引导 1/3 · 按住亮星向右滑，连合轰击 Boss"
-      : (step === 2 ? "引导 2/3 · 滑出红框：躲避激光 + 奖 15% 主炮"
-        : "引导 3/3 · 主炮已满！点击右下主炮开火");
+    var age = run.guideAge || 0;
+    var nudge = run.guideNudgeT > 0 ? Math.sin(run.guideNudgeT * 36) * 4 : 0;
+    var pulse = 0.5 + 0.5 * Math.sin(t * 4.2);
 
-    // 顶部柔和提示条（紧贴星盘上方，绝不挡手）
-    var bw = Math.min(V.w - 24, 340), bh = 30;
-    var bx = Math.round((V.w - bw) / 2), by = Math.max(54, b.y - 34);
+    // 聚光灯压暗非目标区域（纯矩形/圆绘制，零 ctx.clip，移动端安全）
+    if ((step === 1 || step === 2) && run.guideTarget) {
+      var gt0 = run.guideTarget;
+      var focusSet = {};
+      var fList = gt0.focus || [gt0.from, gt0.to];
+      for (var fi = 0; fi < fList.length; fi++) focusSet[fList[fi].x + "," + fList[fi].y] = 1;
+      var dimDelay = step === 2 ? 0.55 : 0.12;
+      var dimAlpha = Math.max(0, Math.min(0.56, ((age - dimDelay) / 0.55) * 0.56));
+      if (dimAlpha > 0.02) {
+        c.save();
+        c.fillStyle = "rgba(4,8,18," + dimAlpha.toFixed(3) + ")";
+        for (var dy0 = 0; dy0 < run.size; dy0++) {
+          for (var dx0 = 0; dx0 < run.size; dx0++) {
+            if (focusSet[dx0 + "," + dy0]) continue;
+            var dc0 = cellRect(dx0, dy0);
+            host.roundRect(dc0.x, dc0.y, dc0.w, dc0.h, 7);
+            c.fill();
+          }
+        }
+        c.restore();
+      }
+    } else if (step === 3) {
+      var cDim = Math.max(0, Math.min(0.60, ((age - 0.25) / 0.45) * 0.60));
+      if (cDim > 0.02) {
+        c.save();
+        host.roundRect(b.x, b.y, b.size, b.size, 12);
+        c.fillStyle = "rgba(4,8,18," + cDim.toFixed(3) + ")";
+        c.fill();
+        c.restore();
+      }
+    }
+
+    // 第 2 步第一拍（0~0.85s）：先在红框上打出锁定准星脉冲，让玩家先看清“红框激光威胁”
+    if (step === 2 && run.guideTarget) {
+      var lockPt = cellCenter(run.guideTarget.from.x, run.guideTarget.from.y);
+      var lockIntro = Math.min(1, age / 0.65);
+      var ringR = b.cell * (0.95 - lockIntro * 0.42) + pulse * 3;
+      c.save();
+      c.strokeStyle = "rgba(255,112,78," + (0.92 - lockIntro * 0.22).toFixed(2) + ")";
+      c.lineWidth = 2.6;
+      c.beginPath(); c.arc(lockPt.x, lockPt.y, ringR, 0, Math.PI * 2); c.stroke();
+      // 红框上方小标签
+      var tagW = 76, tagH = 19, tagX = lockPt.x - tagW / 2, tagY = lockPt.y - b.cell * 0.66 - 14;
+      host.roundRect(tagX, tagY, tagW, tagH, 9);
+      c.fillStyle = "rgba(135,28,20,0.95)"; c.fill();
+      c.strokeStyle = "#FF8B6B"; c.lineWidth = 1.1; c.stroke();
+      host.text("激光锁定!", lockPt.x, tagY + 13, 9.5, "#FFEAE2", "center", "bold");
+      c.restore();
+    }
+
+    // 分步世界观与操作提示卡（双行清晰说明设定 + 当前唯一操作）
+    var lineA = "", lineB = "", cardCol = COL_GOLD;
+    if (step === 1) {
+      lineA = "铁锈前哨遭星核封锁 · 合星能量即舰炮火力";
+      lineB = "按住亮星向右滑过 ×2 奇点，连合轰击星核！";
+      cardCol = COL_GOLD;
+    } else if (step === 2) {
+      if (age < 0.85) {
+        lineA = "警报！红框是星核激光打击区（1 步后开火）";
+        lineB = "留在红框内会被击毁并扣护盾，准备闪避…";
+        cardCol = COL_DANGER;
+      } else {
+        lineA = "红框闪避 · 滑出红框即可无伤触发『完美闪避』";
+        lineB = "按住红框里的星向右滑出并合并，蓄满主炮！";
+        cardCol = COL_GOLD;
+      }
+    } else {
+      lineA = "完美闪避成功！脉冲主炮已充能至 100%";
+      lineB = "点击右下角发光主炮，一击轰碎星核解放前哨！";
+      cardCol = COL_GOLD;
+    }
+
+    var bw = Math.min(V.w - 18, 344), bh = 44;
+    var bx = Math.round((V.w - bw) / 2 + nudge), by = Math.max(50, b.y - 46);
+    var cardFade = Math.min(1, age / 0.35);
+    c.save();
+    c.globalAlpha = 0.25 + 0.75 * cardFade;
     host.roundRect(bx, by, bw, bh, 10);
-    c.fillStyle = "rgba(12,24,42,0.95)"; c.fill();
-    c.strokeStyle = COL_GOLD; c.lineWidth = 1.5; c.stroke();
-    host.text(msg, V.w / 2, by + 19, 11, "#FFECC4", "center", "bold");
+    c.fillStyle = "rgba(10,20,38,0.96)"; c.fill();
+    c.strokeStyle = cardCol; c.lineWidth = 1.6; c.stroke();
+    host.text(lineA, V.w / 2 + nudge, by + 16.5, 10.2, cardCol === COL_DANGER ? "#FFB49E" : COL_CYAN, "center", "bold");
+    host.text(lineB, V.w / 2 + nudge, by + 34, 10.8, "#FFF3D4", "center", "bold");
+    c.restore();
 
-    // 右上跳过按钮
+    // 右上角始终保留「跳过引导」
     var sk = UI.guideSkip;
     host.roundRect(sk.x, sk.y, sk.w, sk.h, 8);
-    c.fillStyle = "rgba(16,28,48,0.88)"; c.fill();
-    c.strokeStyle = "rgba(210,228,248,0.34)"; c.lineWidth = 1; c.stroke();
+    c.fillStyle = "rgba(16,28,48,0.90)"; c.fill();
+    c.strokeStyle = "rgba(210,228,248,0.38)"; c.lineWidth = 1; c.stroke();
     host.text("跳过引导", sk.x + sk.w / 2, sk.y + 15.5, 9.8, COL_ICE, "center", "bold");
 
-    var pulse = 0.5 + 0.5 * Math.sin(t * 6.5);
+    // 慢速渐显滑动提示（第 1 步 0.40s 后慢速出现；第 2 步红框停顿 0.85s 后再慢速出现）
     if ((step === 1 || step === 2) && run.guideTarget) {
-      var gt = run.guideTarget;
-      var gA = cellCenter(gt.from.x, gt.from.y);
-      var gB = cellCenter(gt.to.x, gt.to.y);
-      var frac = (t * 1.35) % 1;
-      var dx = gA.x + (gB.x - gA.x) * frac;
-      var dy = gA.y + (gB.y - gA.y) * frac;
-      c.save();
-      c.strokeStyle = COL_GOLD; c.lineWidth = 2.6;
-      c.beginPath(); c.arc(gA.x, gA.y, b.cell * (0.45 + pulse * 0.06), 0, Math.PI * 2); c.stroke();
-      c.strokeStyle = "rgba(255,224,148,0.85)"; c.lineWidth = 3;
-      c.beginPath(); c.moveTo(gA.x, gA.y); c.lineTo(gB.x, gB.y); c.stroke();
-      c.fillStyle = "#FFF4D0";
-      c.beginPath(); c.arc(dx, dy, 6.5, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = COL_GOLD; c.lineWidth = 2; c.stroke();
-      c.restore();
-    } else if (step === 3 && UI.cannonBtn) {
+      var showAt = step === 2 ? 0.85 : 0.40;
+      if (age >= showAt) {
+        var reveal = Math.min(1, (age - showAt) / 0.65);
+        var gt = run.guideTarget;
+        var gA = cellCenter(gt.from.x, gt.from.y);
+        var gB = cellCenter(gt.to.x, gt.to.y);
+        // 慢速周期（1.8 秒一循环，首尾柔和停顿，平滑缓动滑行）
+        var cycle = ((age - showAt) % 1.80) / 1.80;
+        var rawF = cycle < 0.14 ? 0 : (cycle > 0.82 ? 1 : (cycle - 0.14) / 0.68);
+        var easeF = rawF * rawF * (3 - 2 * rawF);
+        var px = gA.x + (gB.x - gA.x) * easeF;
+        var py = gA.y + (gB.y - gA.y) * easeF;
+        var ang = Math.atan2(gB.y - gA.y, gB.x - gA.x);
+
+        c.save();
+        c.globalAlpha = reveal;
+        // 起点脉冲圈
+        c.strokeStyle = COL_GOLD; c.lineWidth = 2.6;
+        c.beginPath(); c.arc(gA.x, gA.y, b.cell * (0.44 + pulse * 0.06), 0, Math.PI * 2); c.stroke();
+        // 渐进发光滑轨（从起点延伸到当前光点，外加柔和目标底轨）
+        c.strokeStyle = "rgba(255,224,148,0.34)"; c.lineWidth = 6; c.lineCap = "round";
+        c.beginPath(); c.moveTo(gA.x, gA.y); c.lineTo(gB.x, gB.y); c.stroke();
+        c.strokeStyle = "rgba(255,232,168,0.92)"; c.lineWidth = 3.2;
+        c.beginPath(); c.moveTo(gA.x, gA.y); c.lineTo(px, py); c.stroke();
+        // 终点方向箭头
+        var ar = 9;
+        c.strokeStyle = "#FFF0C2"; c.lineWidth = 2.6;
+        c.beginPath();
+        c.moveTo(gB.x - Math.cos(ang - 0.55) * ar, gB.y - Math.sin(ang - 0.55) * ar);
+        c.lineTo(gB.x, gB.y);
+        c.lineTo(gB.x - Math.cos(ang + 0.55) * ar, gB.y - Math.sin(ang + 0.55) * ar);
+        c.stroke();
+        // 慢速滑行触控光球
+        c.fillStyle = "rgba(255,232,168,0.28)";
+        c.beginPath(); c.arc(px, py, 14, 0, Math.PI * 2); c.fill();
+        c.fillStyle = "#FFF7DC";
+        c.beginPath(); c.arc(px, py, 7.5, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = COL_GOLD; c.lineWidth = 2.2; c.stroke();
+        c.restore();
+      }
+    } else if (step === 3 && UI.cannonBtn && age >= 0.35) {
+      var cReveal = Math.min(1, (age - 0.35) / 0.55);
       var cb = UI.cannonBtn;
+      var bob = Math.sin(t * 4.8) * 5;
       c.save();
-      c.strokeStyle = "#FFE49E"; c.lineWidth = 3;
-      c.beginPath(); c.arc(cb.x, cb.y, cb.r + 5 + pulse * 5, 0, Math.PI * 2); c.stroke();
+      c.globalAlpha = cReveal;
+      c.strokeStyle = "#FFE49E"; c.lineWidth = 3.2;
+      c.beginPath(); c.arc(cb.x, cb.y, cb.r + 5 + pulse * 6, 0, Math.PI * 2); c.stroke();
+      c.strokeStyle = "rgba(255,236,184,0.55)"; c.lineWidth = 1.8;
+      c.beginPath(); c.arc(cb.x, cb.y, cb.r + 14 + pulse * 8, 0, Math.PI * 2); c.stroke();
+      // 慢速上下指引箭头 + 胶囊标签
+      var arrY = cb.y - cb.r - 18 + bob;
+      c.fillStyle = "#FFE6A8";
+      c.beginPath();
+      c.moveTo(cb.x, arrY + 10);
+      c.lineTo(cb.x - 8, arrY);
+      c.lineTo(cb.x + 8, arrY);
+      c.closePath();
+      c.fill();
+      var pW = 68, pH = 20;
+      host.roundRect(cb.x - pW / 2, arrY - 24, pW, pH, 10);
+      c.fillStyle = COL_GOLD; c.fill();
+      host.text("点此开火", cb.x, arrY - 10.5, 9.8, "#09101C", "center", "bold");
       c.restore();
     }
   }
@@ -3350,49 +4042,75 @@
 
     var s = UI.sumCard;
     var win = run.phase === "victory";
+    var isPrologueWin = !!(win && run.isPrologue);
+    var nextW = (!run.isEndless && run.world && run.world.id + 1 < WORLDS.length) ? WORLDS[run.world.id + 1] : null;
     host.roundRect(s.x, s.y, s.w, s.h, 16);
     c.fillStyle = "#0C1526"; c.fill();
     c.strokeStyle = win ? COL_GOLD : COL_DANGER; c.lineWidth = 1.6; c.stroke();
 
-    host.text(win ? "星 球 解 放 !" : "远 征 撤 退", s.x + s.w / 2, s.y + 36, 20, win ? COL_GOLD : COL_DANGER, "center", "bold");
-    host.text(win ? (run.world.code + " · " + run.world.name + " 已纳入殖民网络") : run.defeatReason, s.x + s.w / 2, s.y + 60, 11.5, COL_ICE, "center");
+    var sumTitle = isPrologueWin ? "序 章 远 征 完 成 !" : (win ? (run.isEndless ? ("无尽扇区 S" + run.endlessSector + " 通关!") : "关 卡 通 关 !") : "远 征 撤 退");
+    var sumSub = isPrologueWin
+      ? "1-1 铁锈前哨已通关 · 舰桥主界面已开放"
+      : (win
+        ? (run.isEndless ? ("已解锁下一扇区：∞-" + (run.endlessSector + 1)) : (nextW ? ("已解锁下一关：" + nextW.code + " " + nextW.name) : "全 30 关已通关 · 可冲刺 ∞ 无尽深空!"))
+        : run.defeatReason);
+    host.text(sumTitle, s.x + s.w / 2, s.y + 34, 19, win ? COL_GOLD : COL_DANGER, "center", "bold");
+    host.text(sumSub, s.x + s.w / 2, s.y + 58, 11.2, win ? COL_MINT : COL_ICE, "center", "bold");
 
     var dustShown = win ? run.dustEarned : (run.dustKept || 0);
-    host.roundRect(s.x + 18, s.y + 76, s.w - 36, 54, 10);
+    host.roundRect(s.x + 18, s.y + 74, s.w - 36, 54, 10);
     c.fillStyle = "rgba(255,255,255,0.04)"; c.fill();
-    host.text(win ? "本局全额收获星尘" : "紧急回收 60% 星尘", s.x + s.w / 2, s.y + 96, 10.5, COL_DIM, "center");
-    host.text("+" + fmtNum(dustShown), s.x + s.w / 2, s.y + 120, 21, COL_GOLD, "center", "bold");
+    host.text(win ? "本关收获星尘" : "紧急回收 60% 星尘", s.x + s.w / 2, s.y + 94, 10.5, COL_DIM, "center");
+    host.text("+" + fmtNum(dustShown), s.x + s.w / 2, s.y + 118, 21, COL_GOLD, "center", "bold");
 
-    var ry = s.y + 150;
+    var ry = s.y + 148;
     if (win && run.firstClearReward && run.firstClearReward.firstClear) {
       var rw = run.firstClearReward;
-      if (rw.stars > 0) { host.text("首通星辉奖励: +" + rw.stars + " ★", s.x + s.w / 2, ry, 12, COL_CYAN, "center", "bold"); ry += 20; }
+      if (rw.stars > 0) { host.text("首通星辉奖励: +" + rw.stars + " ★", s.x + s.w / 2, ry, 11.8, COL_CYAN, "center", "bold"); ry += 19; }
       if (rw.relic) {
         var rObj = RELICS.filter(function (x) { return x.id === rw.relic; })[0];
-        host.text("掉落专属遗物: " + (rObj ? rObj.name : rw.relic), s.x + s.w / 2, ry, 12, COL_GOLD, "center", "bold"); ry += 20;
+        host.text("掉落专属遗物: " + (rObj ? rObj.name : rw.relic), s.x + s.w / 2, ry, 11.8, COL_GOLD, "center", "bold"); ry += 19;
       }
       if (rw.weapon) {
         var wObj2 = WEAPONS.filter(function (x) { return x.id === rw.weapon; })[0];
-        host.text("解锁新主炮: " + (wObj2 ? wObj2.name : rw.weapon), s.x + s.w / 2, ry, 12.5, COL_MINT, "center", "bold"); ry += 20;
+        host.text("解锁新主炮: " + (wObj2 ? wObj2.name : rw.weapon), s.x + s.w / 2, ry, 12, COL_MINT, "center", "bold"); ry += 19;
       }
       if (rw.galaxy) {
-        host.text("新星系已开放: " + rw.galaxy, s.x + s.w / 2, ry, 12.5, COL_VIOLET, "center", "bold");
+        host.text("新星系已开放: " + rw.galaxy, s.x + s.w / 2, ry, 12, COL_VIOLET, "center", "bold"); ry += 19;
+      }
+      if (rw.unlockedEndless) {
+        host.text("已开放「∞ 无尽深空远征」无限模式!", s.x + s.w / 2, ry, 11.5, COL_VIOLET, "center", "bold"); ry += 19;
+      }
+      if (isPrologueWin) {
+        host.text("前往主界面可升级星座树、挑战 1-2 或星盘试炼", s.x + s.w / 2, Math.max(ry + 6, s.y + s.h - 82), 10.4, COL_ICE, "center");
       }
     } else {
       host.text("本局步数 " + run.moves + " · 连合 " + run.mergesTotal + " 次", s.x + s.w / 2, ry + 14, 11.5, COL_DIM, "center");
-      host.text(win ? "可前往星座树升级或挑战下一星球" : "升级护盾/炮控或换配遗物后再战", s.x + s.w / 2, ry + 36, 11, COL_ICE, "center");
+      host.text(win ? (nextW ? ("直接点击下方进入 " + nextW.code + " " + nextW.name) : "可挑战无尽深空或前往星座树升级") : "升级护盾/炮控或换配遗物后再战", s.x + s.w / 2, ry + 36, 10.8, COL_ICE, "center");
     }
 
-    host.drawButton(UI.sumAgainBtn, "再战一局", true, true, COL_GOLD);
-    host.drawButton(UI.sumTreeBtn,  "星座树",   false, true, COL_CYAN);
-    host.drawButton(UI.sumHomeBtn,  "返回银河星图", false, true, COL_ICE);
+    if (isPrologueWin) {
+      host.drawButton(UI.sumPrologueBtn, "进入舰桥主界面", true, true, COL_GOLD);
+    } else if (win) {
+      var nextBtnLabel = run.isEndless
+        ? ("下一扇区 · ∞-" + (run.endlessSector + 1))
+        : (nextW ? ("下一关 · " + nextW.code + " " + nextW.name) : "挑战无尽深空 · ∞-1");
+      host.drawButton(UI.sumNextBtn, nextBtnLabel, true, true, COL_GOLD);
+      host.drawButton(UI.sumTreeBtn, "星座树强化", false, true, COL_CYAN);
+      host.drawButton(UI.sumHomeBtn, "返回主界面", false, true, COL_ICE);
+    } else {
+      host.drawButton(UI.sumNextBtn, "再战本关", true, true, COL_GOLD);
+      host.drawButton(UI.sumTreeBtn, "星座树强化", false, true, COL_CYAN);
+      host.drawButton(UI.sumHomeBtn, "返回主界面", false, true, COL_ICE);
+    }
   }
 
   /* ============ 3. 24 节点三阶段星座树绘制（全重绘精密图标） ============ */
   function drawIncTree() {
     var c = host.getCtx(), V = host.getV();
     var inc = getInc();
-    host.drawBackground(inc.galaxyIdx || 0);
+    var bgT = GALAXIES[inc.galaxyIdx | 0] ? GALAXIES[inc.galaxyIdx | 0].bgIdx : 0;
+    host.drawBackground(bgT);
 
     // 顶栏
     var bk = UI.treeBack;
@@ -3527,7 +4245,8 @@
   function drawIncShop() {
     var c = host.getCtx(), V = host.getV();
     var inc = getInc();
-    host.drawBackground(inc.galaxyIdx || 0);
+    var bgT = GALAXIES[inc.galaxyIdx | 0] ? GALAXIES[inc.galaxyIdx | 0].bgIdx : 0;
+    host.drawBackground(bgT);
 
     var bk = UI.shopBack;
     host.roundRect(bk.x, bk.y, bk.w, bk.h, 9);
@@ -3599,7 +4318,11 @@
       if (run.toast) { run.toast.t -= dt; if (run.toast.t <= 0) run.toast = null; }
       if (sceneName === "inc_game" && run.phase === "play" && !runAnim && !run.deadlocked) {
         run.idleSec = (run.idleSec || 0) + dt;
+        if (run.guideStep > 0 && !helpOpen) {
+          run.guideAge = (run.guideAge || 0) + dt;
+        }
       }
+      if (run.guideNudgeT > 0) run.guideNudgeT = Math.max(0, run.guideNudgeT - dt);
     }
     if (runAnim) {
       runAnim.t += dt;
@@ -3659,27 +4382,50 @@
         }
         return;
       }
-      // 左上角 < 随时返回银河星图（含结算界面！）
-      if (inRect(px, py, UI.backBtn)) {
+      var inScripted = !!(run.isPrologue && run.phase === "play" && run.guideStep > 0);
+      // 左上角 < 随时返回银河星图（序章分步引导中隐藏，结算与常规战局始终可见）
+      if (!inScripted && inRect(px, py, UI.backBtn)) {
         host.AudioBus.play("tap");
         host.gotoTitle();
         return;
       }
       // 右上角 ? 战术速查
-      if (run.phase === "play" && inRect(px, py, UI.helpBtn)) {
+      if (!inScripted && run.phase === "play" && inRect(px, py, UI.helpBtn)) {
         helpOpen = true;
         host.AudioBus.play("tap");
         return;
       }
-      // 跳过新手引导
+      // 跳过新手引导（记录已读并恢复常规预警与完整顶栏）
       if (run.phase === "play" && run.guideStep > 0 && inRect(px, py, UI.guideSkip)) {
         run.guideStep = 0;
         run.guideTarget = null;
+        if (!run.dangerZone) run.dangerZone = pickDangerZone(run.size, run.world, null, run.grid);
+        getInc().tutDone = 1;
+        host.saveProgress(true);
         host.AudioBus.play("tap");
         return;
       }
       if (run.phase === "victory" || run.phase === "defeat") {
-        if (inRect(px, py, UI.sumAgainBtn)) { host.AudioBus.play("tap"); startMiningRun(run.worldIdx); return; }
+        if (run.phase === "victory" && run.isPrologue) {
+          if (inRect(px, py, UI.sumPrologueBtn)) { host.AudioBus.play("tap"); host.gotoTitle(); return; }
+          return;
+        }
+        if (inRect(px, py, UI.sumNextBtn)) {
+          host.AudioBus.play("tap");
+          if (run.phase === "victory") {
+            if (run.isEndless) {
+              startEndlessRun(run.endlessSector + 1);
+            } else if (run.world && run.world.id + 1 < WORLDS.length) {
+              startMiningRun(run.world.id + 1);
+            } else {
+              startEndlessRun(1);
+            }
+          } else {
+            if (run.isEndless) startEndlessRun(run.endlessSector);
+            else startMiningRun(run.worldIdx);
+          }
+          return;
+        }
         if (inRect(px, py, UI.sumTreeBtn))  { host.AudioBus.play("tap"); openTree(); return; }
         if (inRect(px, py, UI.sumHomeBtn))  { host.AudioBus.play("tap"); host.gotoTitle(); return; }
         return;
@@ -3705,13 +4451,15 @@
         }
         return;
       }
-      // 军械库道具快捷释放
-      var inc = getInc();
-      for (var ii = 0; ii < UI.itemBtns.length; ii++) {
-        var ib = UI.itemBtns[ii];
-        if ((inc.items[ib.id] | 0) > 0 && inRect(px, py, ib)) {
-          useActiveItem(ib.id);
-          return;
+      // 军械库道具快捷释放（序章分步引导中暂屏蔽）
+      if (!inScripted) {
+        var inc = getInc();
+        for (var ii = 0; ii < UI.itemBtns.length; ii++) {
+          var ib = UI.itemBtns[ii];
+          if ((inc.items[ib.id] | 0) > 0 && inRect(px, py, ib)) {
+            useActiveItem(ib.id);
+            return;
+          }
         }
       }
       // 棋盘点选与滑动准备
@@ -3795,6 +4543,19 @@
       if (Math.abs(dx) < 12 && Math.abs(dy) < 12) { incPreview = null; return; }
       incDrag.moved = true;
       var dir = Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+      if (run.guideStep === 3) {
+        incPreview = null;
+        return;
+      }
+      if ((run.guideStep === 1 || run.guideStep === 2) && run.guideTarget) {
+        // 序章分步引导：只要朝指引方向滑就顺滑吸附到引导目标星，降低误触门槛
+        if (dir === run.guideTarget.dir) {
+          incPreview = previewSlide(run.guideTarget.from.x, run.guideTarget.from.y, dir);
+        } else {
+          incPreview = null;
+        }
+        return;
+      }
       if (run.selected) incPreview = previewSlide(run.selected.x, run.selected.y, dir);
       else incPreview = findBestMoveInDir(dir);
       return;
@@ -3810,8 +4571,19 @@
       if (incPreview) {
         executeMove(incPreview.from.x, incPreview.from.y, incPreview.dir);
       } else if (incDrag.moved) {
-        // v0.7 根治误触 Bug：无效拖拽只轻震提示，绝不强行向右滑或加速 Boss 激光！
-        host.AudioBus.play("hit");
+        if (run && run.guideStep > 0) {
+          run.guideNudgeT = 0.75;
+          host.AudioBus.play("hit");
+          if (run.guideStep === 3 && UI.cannonBtn) {
+            host.spawnFloat(UI.cannonBtn.x - 18, UI.cannonBtn.y - 36, "点击右下主炮开火!", COL_GOLD, 12);
+          } else if (run.guideTarget) {
+            var nc2 = cellCenter(run.guideTarget.from.x, run.guideTarget.from.y);
+            host.spawnFloat(nc2.x, nc2.y - 18, run.guideStep === 1 ? "沿慢速光轨向右滑" : "向右滑出红框躲避激光", COL_GOLD, 11.5);
+          }
+        } else {
+          // v0.7 根治误触 Bug：无效拖拽只轻震提示，绝不强行向右滑或加速 Boss 激光！
+          host.AudioBus.play("hit");
+        }
       }
       incDrag = null; incPreview = null;
     }
@@ -3857,6 +4629,8 @@
     fireMainCannon: fireMainCannon, hasAnyLegalMove: hasAnyLegalMove,
     computeHintMove: computeHintMove, triggerEmergencyShuffle: triggerEmergencyShuffle,
     selectGalaxy: selectGalaxy, selectWorld: selectWorld, getUnlockedGalaxies: getUnlockedGalaxies,
+    needsPrologue: needsPrologue, isEndlessUnlocked: isEndlessUnlocked,
+    getFrontierWorldIdx: getFrontierWorldIdx, startEndlessRun: startEndlessRun,
     equipWeapon: equipWeapon, toggleRelic: toggleRelic, onProfileChanged: onProfileChanged,
     pickDraftCard: pickDraftCard, chooseOverdrive: chooseOverdrive,
     buyNode: buyNode, canBuyNode: canBuyNode, countAffordableNodes: countAffordableNodes,

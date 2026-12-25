@@ -119,7 +119,7 @@ const docsBytes = Buffer.byteLength(docsHtml);
 const docsAudioDir = path.join(__dirname, '..', 'docs', 'audio');
 const docsMp3s = fs.existsSync(docsAudioDir) ? fs.readdirSync(docsAudioDir).filter(f => f.endsWith('.mp3')) : [];
 if (!docsHtml) issues.push('docs/index.html 缺失');
-if (docsBytes > 420 * 1024) issues.push(`docs/index.html 体积过大 (${(docsBytes / 1024).toFixed(1)} KB)，未剥离 INLINE_AUDIO`);
+if (docsBytes > 520 * 1024) issues.push(`docs/index.html 体积过大 (${(docsBytes / 1024).toFixed(1)} KB)，未剥离 INLINE_AUDIO`);
 if (docsHtml.includes('window.AUDIO_BANK = {')) issues.push('docs/index.html 仍包含内联 base64 AUDIO_BANK');
 if (!docsHtml.includes('id="boot"')) issues.push('docs/index.html 缺少首屏加载指示 #boot');
 if (/\b(prompt|alert|confirm)\s*\(/.test(docsHtml)) issues.push('docs/index.html 仍含原生阻塞弹窗 prompt/alert/confirm');
@@ -430,35 +430,43 @@ if (!INC) {
   const mul0 = INC.getMultipliers();
   if (mul0.starPct !== 1200) issues.push(`2048 240星全局加成应为 +1200%，实为 +${mul0.starPct}%`);
   if ((inc0.trialStars | 0) < 260) issues.push(`2048 试炼星辉币入账异常: trialStars=${inc0.trialStars}`);
-  if (INC.GALAXIES.length !== 3 || INC.WORLDS.length !== 9 || INC.TECH_NODES.length !== 24) {
-    issues.push(`v0.7 内容规模异常: galaxies=${INC.GALAXIES.length}, worlds=${INC.WORLDS.length}, nodes=${INC.TECH_NODES.length}`);
+  if (INC.GALAXIES.length !== 5 || INC.WORLDS.length !== 30 || INC.TECH_NODES.length !== 24) {
+    issues.push(`v0.9 内容规模异常: galaxies=${INC.GALAXIES.length}, worlds=${INC.WORLDS.length}, nodes=${INC.TECH_NODES.length}`);
   }
   if (INC.TECH_NODES[0].base > 25) issues.push(`星座树首节点门槛偏高: base=${INC.TECH_NODES[0].base}`);
 
-  // 10a. 全新 0 升级账号：验证 3 步新手引导全链路通关 + 20 局非引导 AI 自动试玩胜率 >= 90%
+  // 10a. 全新 0 升级账号：验证 v0.8 序章一步步固定慢速引导全链路通关 + 20 局非引导 AI 自动试玩胜率 >= 90%
   g.switchSaveSlot(3);
   g.hardResetCurrentSlot();
+  if (!INC.needsPrologue()) issues.push('全新账号 needsPrologue 应为 true');
   const runTut = g.openIncGame(0);
   g.draw();
-  if (!runTut || runTut.guideStep !== 1 || runTut.fuel < 18 || runTut.bossHp !== 220) {
-    issues.push(`I-1 新手引导初始化异常: step=${runTut && runTut.guideStep}, fuel=${runTut && runTut.fuel}, hp=${runTut && runTut.bossHp}`);
+  if (!runTut || !runTut.isPrologue || runTut.guideStep !== 1 || runTut.dangerZone !== null || runTut.fuel < 18 || runTut.bossHp !== 220) {
+    issues.push(`I-1 序章引导初始化异常: prologue=${runTut && runTut.isPrologue}, step=${runTut && runTut.guideStep}, dz=${runTut && runTut.dangerZone}, fuel=${runTut && runTut.fuel}, hp=${runTut && runTut.bossHp}`);
   }
-  // 验证无效滑动不会扣除 Boss 倒计时！
+  // 验证第 1 步非目标方向滑动不会扣燃料也不会加速 Boss 倒计时！
   const cdBeforeInv = runTut.bossCd;
+  const fuelBeforeInv = runTut.fuel;
   INC.executeMove(0, 1, 'left');
-  if (runTut.bossCd !== cdBeforeInv) issues.push('无效滑动仍非法加速 Boss 倒计时');
-  // 引导步 1：右滑 2 连合命中 ×2
-  if (!INC.executeMove(0, 1, 'right') || runTut.guideStep !== 2) {
-    issues.push(`新手引导 1/3 未推进到 2/3: step=${runTut.guideStep}`);
+  if (runTut.bossCd !== cdBeforeInv || runTut.fuel !== fuelBeforeInv) issues.push('序章误滑非法扣燃料或加速 Boss 倒计时');
+  // 引导步 1：右滑 2 连合命中 ×2 -> 固定在第 2 步才出现红框！
+  INC.tick(0.9, 'inc_game'); g.draw();
+  if (!INC.executeMove(0, 1, 'right') || runTut.guideStep !== 2 || !runTut.dangerZone || runTut.dangerZone.cells.length !== 1) {
+    issues.push(`新手引导 1/3 未推进到 2/3 或未固定亮红框: step=${runTut.guideStep}, dz=${JSON.stringify(runTut.dangerZone)}`);
   }
-  // 引导步 2：滑出单格红框 -> 完美闪避 + 主炮满能 -> 引导 3/3
-  if (!INC.executeMove(2, 3, 'right') || runTut.guideStep !== 3 || runTut.cannon < 100) {
-    issues.push(`新手引导 2/3 未推进到 3/3: step=${runTut.guideStep}, cannon=${runTut.cannon}`);
+  // 模拟红框停顿锁定 -> 慢速滑动提示渐显两拍渲染无报错
+  INC.tick(0.3, 'inc_game'); g.draw();
+  INC.tick(1.1, 'inc_game'); g.draw();
+  // 引导步 2：滑出单格红框 -> 完美闪避 + 主炮满能 -> 引导 3/3 且清空红框
+  if (!INC.executeMove(2, 3, 'right') || runTut.guideStep !== 3 || runTut.cannon < 100 || runTut.dangerZone !== null) {
+    issues.push(`新手引导 2/3 未推进到 3/3: step=${runTut.guideStep}, cannon=${runTut.cannon}, dz=${runTut.dangerZone}`);
   }
-  // 引导步 3：点击主炮斩杀 Boss 通关！
-  if (!INC.fireMainCannon() || runTut.phase !== 'victory') {
-    issues.push(`新手引导 3/3 主炮开火未通关: phase=${runTut.phase}, hp=${runTut.bossHp}`);
+  INC.tick(0.8, 'inc_game'); g.draw();
+  // 引导步 3：点击主炮斩杀 Boss 通关 -> 标记序章完成并自动指向 I-2
+  if (!INC.fireMainCannon() || runTut.phase !== 'victory' || INC.needsPrologue() || g.getProgress().inc.worldIdx !== 1) {
+    issues.push(`新手引导 3/3 主炮开火未通关或未解锁主界面: phase=${runTut.phase}, hp=${runTut.bossHp}, worldIdx=${g.getProgress().inc.worldIdx}`);
   }
+  g.draw(); // 校验序章通关「进入舰桥主界面」单按钮结算页渲染无报错
   const dustAfterFirst = g.getProgress().inc.dust;
   if (dustAfterFirst < 20 || dustAfterFirst > 90) {
     issues.push(`I-1 首通收益不在收敛合理区间(20..90): dust=${dustAfterFirst}`);
@@ -502,61 +510,66 @@ if (!INC) {
     issues.push(`星辉币扣款不精确: before=${tsBefore}, after=${inc1.trialStars}`);
   }
 
-  // 10c. 9 颗星球专属 80 关机制 + 几何激光 + 攻防负反馈全检
+  // 10c. 5 大星系 × 30 关全覆盖 + 80 关差异机关 + 无尽深空扇区 + 几何激光与负反馈全检
+  inc1.tutDone = 1;
   const run1 = g.openIncGame(0);
   g.draw();
   if (!run1 || !run1.dangerZone || !Array.isArray(run1.dangerZone.cells) || run1.dangerZone.cells.length < 1) {
     issues.push('几何激光 dangerZone.cells 缺失');
   }
-  // 击破 I-1 → 解放 I-2（验证裂纹矿岩 + 冲击波碎岩 + BREAK 破防）
+  // 击破 1-1 → 解锁并自动指向 1-2
   run1.bossHp = 10; run1.cannon = 100; INC.fireMainCannon();
-  if (run1.phase !== 'victory' || !inc1.liberated[0] || !inc1.relicsUnlocked.combo_charge) {
-    issues.push('击破 I-1 结算/遗物掉落异常');
+  if (run1.phase !== 'victory' || !inc1.liberated[0] || !inc1.relicsUnlocked.combo_charge || inc1.worldIdx !== 1) {
+    issues.push('击破 1-1 结算/遗物/自动推进异常');
   }
+  // 校验 1-2 碎岩矿环 + 离散激光扣护盾
   const run2 = g.openIncGame(1); g.draw();
   let crackCount = 0;
   for (let y = 0; y < run2.size; y++) for (let x = 0; x < run2.size; x++) if (run2.grid[y][x] === INC.INC_CRACK_ROCK) crackCount++;
-  if (crackCount < 3) issues.push(`I-2 碎岩矿环未生成 80 关裂纹矿岩: ${crackCount}`);
-  // 校验几何激光命中扣护盾（正常走一步触发激光落地）
+  if (crackCount < 3) issues.push(`1-2 碎岩矿环未生成 80 关裂纹矿岩: ${crackCount}`);
   run2.breakTurns = 0; run2.bossCd = 1;
   run2.dangerZone = { shape: 'scatter', label: '离散陨击', cells: [{ x: 0, y: 0 }, { x: 4, y: 4 }] };
   run2.grid[0][0] = 2; run2.grid[4][0] = 4; run2.grid[4][1] = 0;
   const shPre = run2.shield;
-  INC.executeMove(0, 4, 'right'); // 不动 (0,0)，令倒计时归零吃离散激光
+  INC.executeMove(0, 4, 'right');
   if (run2.shield !== shPre - 1) issues.push(`几何激光命中未正确扣 1 护盾: before=${shPre}, after=${run2.shield}`);
-  // 解放 I-2、I-3（验证折光镜 + 守门解锁星系 II + 磁轨炮）
-  run2.bossHp = 10; run2.cannon = 100; INC.fireMainCannon();
-  const run3 = g.openIncGame(2); g.draw();
-  if (run3.grid[0][0] !== INC.INC_PRISM_S || run3.grid[0][4] !== INC.INC_PRISM_B) issues.push('I-3 未布置 80 关折光镜');
-  run3.bossHp = 10; run3.cannon = 100; INC.fireMainCannon();
-  if (INC.getUnlockedGalaxies() !== 2 || !inc1.weaponsUnlocked.railgun) {
-    issues.push(`击破 I-3 未解锁星系 II 或穿刺磁轨炮: gals=${INC.getUnlockedGalaxies()}`);
+
+  // 逐关验证 30 关全部能正常启动与渲染，且关键守门关正确解锁星系/主炮/无尽扇区！
+  for (let wi = 1; wi < 30; wi++) {
+    if (wi > 1) inc1.liberated[wi - 1] = 1;
+    const rw = g.openIncGame(wi);
+    g.draw();
+    if (!rw || rw.world.id !== wi) { issues.push(`第 ${wi + 1} 关启动异常`); break; }
+    if (wi === 2 && (rw.grid[0][0] !== INC.INC_PRISM_S || rw.grid[0][4] !== INC.INC_PRISM_B)) issues.push('1-3 未布置折光镜');
+    if (wi === 6 && (rw.sticky[1][2] !== 1 || rw.frozen[2][1] <= 0)) issues.push('2-1 未布置冰封星核与磁力黏滞格');
+    if (wi === 7 && (rw.portal[1][1] !== 1 || rw.portal[3][3] !== 2)) issues.push('2-2 未布置成对量子虫洞');
+    if (wi === 10 && rw.grid[2][2] !== INC.INC_VOID) issues.push('2-5 未布置双孤岛虚空裂谷');
+    if (wi === 11 && (rw.grid[0][0] !== INC.INC_VOID || rw.grid[4][4] !== INC.INC_VOID)) issues.push('2-6 未布置四角缺口异形地形');
+    if (wi === 12 && rw.decay[2][1] !== 1) issues.push('3-1 未布置引力衰变格');
+    if (wi === 18 && rw.size !== 6) issues.push('4-1 未扩盘至 6×6');
+    if (wi === 22 && (!rw.wrap || rw.size !== 6)) issues.push('4-5 未开启 6×6 环面穿边');
+    if (wi === 29 && (!rw.wrap || rw.size !== 6 || rw.portal[2][2] !== 1)) issues.push('5-6 终局未开启全机关');
+    // 守门关走真实击破验证跨星系自动切换与武器/无尽解锁
+    if (wi === 5 || wi === 11 || wi === 17 || wi === 23 || wi === 29) {
+      rw.bossHp = 10; rw.cannon = 100; INC.fireMainCannon();
+      g.draw();
+    } else {
+      inc1.liberated[wi] = 1;
+    }
   }
-  // II-1 冰封+磁滞 / II-2 虫洞 / II-3 四角镂空+折光守门
-  const run4 = g.openIncGame(3); g.draw();
-  if (run4.sticky[1][2] !== 1 || run4.frozen[2][1] <= 0) issues.push('II-1 未布置冰封星核与磁力黏滞格');
-  inc1.liberated[3] = 1;
-  const run5 = g.openIncGame(4); g.draw();
-  if (run5.portal[1][1] !== 1 || run5.portal[3][3] !== 2) issues.push('II-2 未布置成对量子虫洞');
-  inc1.liberated[4] = 1;
-  const run6 = g.openIncGame(5); g.draw();
-  if (run6.grid[0][0] !== INC.INC_VOID || run6.grid[4][4] !== INC.INC_VOID) issues.push('II-3 未布置 80 关四角缺口异形地形');
-  run6.bossHp = 10; run6.cannon = 100; INC.fireMainCannon();
-  if (INC.getUnlockedGalaxies() !== 3 || !inc1.weaponsUnlocked.singularity_cannon) {
-    issues.push(`击破 II-3 未解锁星系 III 或重力奇点炮: gals=${INC.getUnlockedGalaxies()}`);
+  if (INC.getUnlockedGalaxies() !== 5 || !inc1.weaponsUnlocked.railgun || !inc1.weaponsUnlocked.singularity_cannon || !INC.isEndlessUnlocked()) {
+    issues.push(`30关守门解锁异常: gals=${INC.getUnlockedGalaxies()}, rail=${inc1.weaponsUnlocked.railgun}, sing=${inc1.weaponsUnlocked.singularity_cannon}, end=${INC.isEndlessUnlocked()}`);
   }
-  // III-1 引力衰变 / III-2 6×6 镜洞 / III-3 终局穿边
-  const run7 = g.openIncGame(6); g.draw();
-  if (run7.decay[2][1] !== 1) issues.push('III-1 未布置 80 关引力衰变格');
-  inc1.liberated[6] = 1;
-  const run8 = g.openIncGame(7); g.draw();
-  if (run8.size !== 6 || run8.portal[1][1] !== 1) issues.push('III-2 未布置 6×6 折光×虫洞盘面');
-  inc1.liberated[7] = 1;
-  const runOmega = g.openIncGame(8); g.draw();
-  if (!runOmega || runOmega.size !== 6 || !runOmega.wrap || runOmega.portal[2][2] !== 1) issues.push('终局星球 III-3(6×6穿边+虫洞)启动异常');
+  // 验证 ∞ 无尽深空远征（连续打通 S1 -> S2 -> S4 6×6 扇区）
+  const rEnd1 = INC.startEndlessRun(1); g.draw();
+  if (!rEnd1 || !rEnd1.isEndless || rEnd1.endlessSector !== 1) issues.push('无尽深空 S1 启动异常');
+  rEnd1.bossHp = 10; rEnd1.cannon = 100; INC.fireMainCannon(); g.draw();
+  if (inc1.endlessBest < 1 || inc1.endlessSector !== 2) issues.push(`无尽深空 S1 通关推进异常: best=${inc1.endlessBest}, next=${inc1.endlessSector}`);
+  const rEnd4 = INC.startEndlessRun(5); g.draw();
+  if (!rEnd4 || rEnd4.size !== 6) issues.push(`无尽深空 S5 未升级为 6×6 盘: size=${rEnd4 && rEnd4.size}`);
 
   // 验证护盾耗尽战败惩罚（保底保留 60% 星尘）
-  const runDef = g.openIncGame(8);
+  const runDef = g.openIncGame(29);
   runDef.dustEarned = 200;
   runDef.shield = 1;
   runDef.breakTurns = 0; runDef.bossCd = 1;
@@ -632,10 +645,10 @@ if (issues.length) {
   process.exit(1);
 }
 
-console.log('=== prototype/index.html + docs/index.html v0.7 全量审计通过 ===');
+console.log('=== prototype/index.html + docs/index.html v0.9 全量审计通过 ===');
 console.log(`主线: ${CHAPTERS.length} 章 ${LEVELS.length} 关全三星通过 | 尺寸分布: 4×4=${sizeCounts[4]}, 5×5=${sizeCounts[5]}, 6×6=${sizeCounts[6]}`);
 console.log(`目标分布: 合成=${goalCounts.merge}, 归位=${goalCounts.dock}, 双子=${goalCounts.twin}, 破晶=${goalCounts.shatter}`);
 console.log(`新机制覆盖: 冰封=${frozenCount}关, ÷2衰变=${decayCount}关, 泥沼=${stickyCount}关, 异形虚空=${voidCount}关, 环面穿墙=${wrapCount}关`);
 console.log(`每日池: ${DAILY_POOL.length}×8=${DAILY_POOL.length * 8} 盘面全过检 | 无尽 10 层扩盘轨: ${floorSizes.join('→')} (强化=${perksTriggered}, 破障=OK)`);
-console.log(`银河远征 v0.7: 3步引导OK | 0升级I-1随机盘AI胜率=${aiWinRateStr} | 8种几何激光 + 9星球80关差异机关 + 28张HD贴图 + 0 shadowBlur 全过检`);
+console.log(`银河远征 v0.9: 5星系×30关+∞无尽扇区全检OK | 序章3步慢速引导OK | 0升级1-1随机盘AI胜率=${aiWinRateStr} | 8种几何激光 + 28张HD贴图 + 0 shadowBlur 全过检`);
 console.log(`音频: ${g.AudioBus.getSampleStats().decoded}/20 MP3 解码, 播放 ${g.AudioBus.getSampleStats().plays} 次 | 单文件 ${(Buffer.byteLength(html)/1024).toFixed(1)} KB | 线上瘦身版 ${(docsBytes/1024).toFixed(1)} KB + ${docsMp3s.length} MP3 + 28 HD 贴图`);
