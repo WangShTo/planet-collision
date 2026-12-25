@@ -10,15 +10,18 @@ const HTML_PATH = path.join(PROTO, 'index.html');
 const PHYSICS_PATH = path.join(__dirname, '..', 'starter', 'src', 'game', 'physics.js');
 const LEVELS_PATH = path.join(PROTO, 'levels.js');
 const AUDIO_PATH = path.join(PROTO, 'audio-bank.js');
+const INC_PATH = path.join(PROTO, 'incremental.js');
 
 const physicsJs = fs.readFileSync(PHYSICS_PATH, 'utf8').replace(/<\/script>/gi, '<\\/script>');
 const levelsJs = fs.readFileSync(LEVELS_PATH, 'utf8').replace(/<\/script>/gi, '<\\/script>');
 const audioJs = fs.readFileSync(AUDIO_PATH, 'utf8').replace(/<\/script>/gi, '<\\/script>');
+const incJs = fs.existsSync(INC_PATH) ? fs.readFileSync(INC_PATH, 'utf8').replace(/<\/script>/gi, '<\\/script>') : '';
 let html = fs.readFileSync(HTML_PATH, 'utf8');
 
 const phyRe = /<!-- INLINE_PHYSICS_START -->[\s\S]*?<!-- INLINE_PHYSICS_END -->/;
 const lvlRe = /<!-- INLINE_LEVELS_START -->[\s\S]*?<!-- INLINE_LEVELS_END -->/;
 const audRe = /<!-- INLINE_AUDIO_START -->[\s\S]*?<!-- INLINE_AUDIO_END -->/;
+const incRe = /<!-- INLINE_INCREMENTAL_START -->[\s\S]*?<!-- INLINE_INCREMENTAL_END -->/;
 if (!lvlRe.test(html) || !audRe.test(html)) {
   throw new Error('Missing INLINE_LEVELS / INLINE_AUDIO markers in prototype/index.html');
 }
@@ -28,6 +31,9 @@ if (phyRe.test(html)) {
 }
 html = html.replace(lvlRe, () => `<!-- INLINE_LEVELS_START --><script>\n${levelsJs}\n</script><!-- INLINE_LEVELS_END -->`);
 html = html.replace(audRe, () => `<!-- INLINE_AUDIO_START --><script>\n${audioJs}\n</script><!-- INLINE_AUDIO_END -->`);
+if (incJs && incRe.test(html)) {
+  html = html.replace(incRe, () => `<!-- INLINE_INCREMENTAL_START --><script>\n${incJs}\n</script><!-- INLINE_INCREMENTAL_END -->`);
+}
 
 const STARTER_LEVELS = path.join(__dirname, '..', 'starter', 'src', 'game', 'levels.js');
 const starterMod = levelsJs.replace(/\}\)\([^\n]+\);?\s*$/, '})(typeof module !== "undefined" && module.exports ? module.exports : (typeof globalThis !== "undefined" ? globalThis : window));\n');
